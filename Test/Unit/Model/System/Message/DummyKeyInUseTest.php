@@ -10,6 +10,7 @@ use Magento\Framework\Notification\MessageInterface;
 use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Turnstile\Model\DummyKeys;
+use MageOS\Turnstile\Model\SiteVerifier;
 use MageOS\Turnstile\Model\System\Message\DummyKeyInUse;
 use PHPUnit\Framework\TestCase;
 
@@ -49,6 +50,16 @@ class DummyKeyInUseTest extends TestCase
         $this->assertStringContainsString('reject', (string)$message->getText());
     }
 
+    public function testIdentityChangesWithModeSoTheNewSeverityIsShown(): void
+    {
+        $config = ['recaptcha_frontend/type_mageos_turnstile/private_key|default|' => '1x0000000000000000000000000000000AA'];
+
+        $this->assertNotSame(
+            $this->message($config)->getIdentity(),
+            $this->message($config, State::MODE_PRODUCTION)->getIdentity()
+        );
+    }
+
     public function testMajorInDeveloperMode(): void
     {
         $message = $this->message(
@@ -77,8 +88,8 @@ class DummyKeyInUseTest extends TestCase
         }
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getWebsites')->willReturn($websites);
-        $appState = $this->createStub(State::class);
-        $appState->method('getMode')->willReturn($mode);
-        return new DummyKeyInUse($scopeConfig, $storeManager, new DummyKeys(), $appState);
+        $siteVerifier = $this->createStub(SiteVerifier::class);
+        $siteVerifier->method('areTestKeysHonoured')->willReturn($mode === State::MODE_DEVELOPER);
+        return new DummyKeyInUse($scopeConfig, $storeManager, new DummyKeys(), $siteVerifier);
     }
 }

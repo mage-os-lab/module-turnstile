@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Model\System\Message;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
-use Magento\Framework\App\State;
 use Magento\Framework\Notification\MessageInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Turnstile\Model\DummyKeys;
+use MageOS\Turnstile\Model\SiteVerifier;
 
 /**
  * Admin system message while any scope uses a Cloudflare test key.
@@ -28,13 +28,13 @@ class DummyKeyInUse implements MessageInterface
      * @param ScopeConfigInterface $scopeConfig
      * @param StoreManagerInterface $storeManager
      * @param DummyKeys $dummyKeys
-     * @param State $appState
+     * @param SiteVerifier $siteVerifier
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly StoreManagerInterface $storeManager,
         private readonly DummyKeys $dummyKeys,
-        private readonly State $appState
+        private readonly SiteVerifier $siteVerifier
     ) {
     }
 
@@ -43,7 +43,7 @@ class DummyKeyInUse implements MessageInterface
      */
     public function getIdentity()
     {
-        return 'mageos_turnstile_dummy_key_in_use';
+        return 'mageos_turnstile_dummy_key_in_use_' . ($this->isDeveloperMode() ? 'developer' : 'enforced');
     }
 
     /**
@@ -89,7 +89,7 @@ class DummyKeyInUse implements MessageInterface
      */
     private function isDeveloperMode(): bool
     {
-        return $this->appState->getMode() === State::MODE_DEVELOPER;
+        return $this->siteVerifier->areTestKeysHonoured();
     }
 
     /**
