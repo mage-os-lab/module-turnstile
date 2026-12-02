@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Api/etc/extension_attributes.xsd">
+    <extension_attributes for="Magento\ReCaptchaValidationApi\Api\Data\ValidationConfigInterface">
+        <attribute code="mageos_captcha_provider" type="string"/>
+        <attribute code="mageos_expected_action" type="string"/>
+        <attribute code="mageos_expected_hostnames" type="string[]"/>
+    </extension_attributes>
+</config>
