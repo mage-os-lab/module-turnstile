@@ -15,6 +15,9 @@
             </argument>
         </arguments>
     </type>
+    <type name="Magento\ReCaptchaUi\Block\ReCaptcha">
+        <plugin name="mageos_turnstile_admin_template" type="MageOS\Turnstile\Plugin\UseTurnstileAdminTemplate"/>
+    </type>
     <type name="Magento\Framework\Notification\MessageList">
         <arguments>
             <argument name="messages" xsi:type="array">
