@@ -137,8 +137,32 @@ class ExpectedHostnames
      */
     private function hostOf(string $url): string
     {
-        $host = parse_url(trim($url), PHP_URL_HOST);
-        return is_string($host) ? $this->normalise($host) : '';
+        $url = trim($url);
+        // A scheme or // introduces an authority; a relative host:port is also accepted.
+        if (preg_match('~^(?:[a-z0-9+.-]+:)?//([^/?#]*)~i', $url, $matches)) {
+            $authority = $matches[1];
+        } elseif (preg_match('~^[^:?#]+:([0-9]{1,5})(?:/|$)~', $url, $matches)
+            && (int)$matches[1] <= 65535
+        ) {
+            $authority = substr($url, 0, strcspn($url, '/?#'));
+        } else {
+            return '';
+        }
+
+        // User information ends at the last @; only DNS hostnames survive normalisation.
+        $at = strrpos($authority, '@');
+        $host = $at === false ? $authority : substr($authority, $at + 1);
+        if (!preg_match('/^([^:]+)(?::([^:]{0,5}))?$/D', $host, $matches)) {
+            return '';
+        }
+        $port = $matches[2] ?? '';
+        if ($port !== '' && (!preg_match('/^[\x09-\x0d ]*[+-]?[0-9]/', $port)
+            || (int)$port < 0 || (int)$port > 65535)
+        ) {
+            return '';
+        }
+        // PHP's URL parsing replaces control characters with underscores, which are invalid in DNS hosts.
+        return preg_match('/[\x00-\x1f\x7f]/', $matches[1]) ? '' : $this->normalise($matches[1]);
     }
 
     /**

@@ -119,6 +119,36 @@ class ExpectedHostnamesTest extends TestCase
         $this->assertSame(['backoffice.example.com'], $this->subject()->forBackend());
     }
 
+    #[DataProvider('customAdminUrls')]
+    public function testCustomAdminUrlHostnameParsing(string $url, array $expected): void
+    {
+        $this->config['admin/url/use_custom|default|'] = '1';
+        $this->config['admin/url/custom|default|'] = $url;
+
+        $this->assertSame($expected, $this->subject()->forBackend());
+    }
+
+    public static function customAdminUrls(): array
+    {
+        return [
+            [' https://user:p@ss@Admin.Example.com.:443/path?q#f ', ['admin.example.com']],
+            ['//admin.example.com/', ['admin.example.com']],
+            ['admin.example.com:80/path', ['admin.example.com']],
+            ['admin.example.com/path:80', ['admin.example.com']],
+            ['admin.example.com:80?query', []],
+            ['https://admin.example.com:65535/', ['admin.example.com']],
+            ['https://admin.example.com:65536/', []],
+            ['https://admin.example.com:000080/', []],
+            ['https://admin.example.com:+80/', ['admin.example.com']],
+            ['https://admin.example.com:8tail/', ['admin.example.com']],
+            ['https://admin.example.com:abc/', []],
+            ["https://admin.example.com\n/", []],
+            ['https:///admin.example.com/', []],
+            ['https://[::1]/', []],
+            ['file:///admin.example.com/', []],
+        ];
+    }
+
     public function testBackendUnusableExplicitListIsEmptyWithoutFallback(): void
     {
         $this->config[ExpectedHostnames::XML_PATH_BACKEND . '|default|'] = '{{base_url}}';

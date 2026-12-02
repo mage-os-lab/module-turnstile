@@ -65,5 +65,4 @@ class UiConfigProviderTest extends TestCase
             ['unsupported', 'pl_PL', 'auto'],
         ];
     }
-
 }

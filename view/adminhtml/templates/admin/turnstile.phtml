@@ -11,7 +11,9 @@ try {
 
 ?>
 <?php if ($initJson === '{}'): ?>
-    <div class="message message-error"><?= $escaper->escapeHtml(__('Verification is unavailable. Please try again later.')) ?></div>
+    <div class="message message-error">
+        <?= $escaper->escapeHtml(__('Verification is unavailable. Please try again later.')) ?>
+    </div>
 <?php endif; ?>
 <div class="admin__field field-recaptcha">
     <div class="admin-recaptcha-content mageos-turnstile-admin"

@@ -24,7 +24,7 @@ class DispatchTurnstileValidationTest extends TestCase
     /**
      * @var SiteVerifier&MockObject
      */
-    private SiteVerifier&MockObject $siteVerifier;
+    private SiteVerifier $siteVerifier;
 
     /**
      * @var DispatchTurnstileValidation

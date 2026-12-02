@@ -49,6 +49,11 @@ class UiConfigProvider implements UiConfigProviderInterface
         ];
     }
 
+    /**
+     * Configured language, or the admin user's locale with a default-scope fallback.
+     *
+     * @return string
+     */
     private function getLanguage(): string
     {
         $configured = $this->getValue('language', LanguageMapper::AUTO);
