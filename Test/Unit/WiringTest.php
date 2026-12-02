@@ -21,7 +21,11 @@ class WiringTest extends TestCase
 
         $this->assertSame(1, $plugins->length, $class . ' is not registered on ' . $target);
         $plugin = $plugins->item(0);
-        $this->assertNotSame('true', $plugin->getAttribute('disabled'));
+        $this->assertNotContains(
+            strtolower(trim($plugin->getAttribute('disabled'))),
+            ['true', '1'],
+            $class . ' is disabled'
+        );
         if ($sortOrder !== null) {
             $this->assertSame($sortOrder, $plugin->getAttribute('sortOrder'));
         }
