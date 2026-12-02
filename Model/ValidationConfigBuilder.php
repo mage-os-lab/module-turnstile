@@ -26,10 +26,11 @@ class ValidationConfigBuilder
      * The expected action is left empty here; the resolver plugin sets it from the form identifier.
      *
      * @param string $privateKey
+     * @param string $publicKey
      * @param string[] $expectedHostnames
      * @return ValidationConfig
      */
-    public function build(string $privateKey, array $expectedHostnames): ValidationConfig
+    public function build(string $privateKey, string $publicKey, array $expectedHostnames): ValidationConfig
     {
         $extensionAttributes = $this->extensionFactory->create();
         $extensionAttributes->setMageosCaptchaProvider(CaptchaType::CODE);
@@ -40,7 +41,8 @@ class ValidationConfigBuilder
             $privateKey,
             (string)$this->remoteAddress->getRemoteAddress(),
             (string)__('Turnstile verification failed.'),
-            $extensionAttributes
+            $extensionAttributes,
+            trim($publicKey) !== ''
         );
     }
 }

@@ -20,4 +20,6 @@ class ErrorCode
     public const REPLAY_STORE_ERROR = 'turnstile-replay-store-error';
     public const CONFIG_MISMATCH = 'turnstile-config-mismatch';
     public const MISCONFIGURED = 'turnstile-misconfigured';
+    public const INVALID_INPUT_RESPONSE = 'turnstile-invalid-input-response';
+    public const TEST_KEY_IN_PRODUCTION = 'turnstile-test-key-in-production';
 }

@@ -127,6 +127,9 @@
                 <item name="turnstile-bad-request" xsi:type="string" translatable="true">Turnstile siteverify rejected the request as malformed.</item>
                 <item name="turnstile-timeout-or-duplicate" xsi:type="string" translatable="true">Turnstile token has expired or has already been used.</item>
                 <item name="turnstile-internal-error" xsi:type="string" translatable="true">Turnstile siteverify reported an internal error.</item>
+                <item name="turnstile-invalid-widget-id" xsi:type="string" translatable="true">Turnstile siteverify could not find the widget of the token.</item>
+                <item name="turnstile-invalid-parsed-secret" xsi:type="string" translatable="true">Turnstile secret key could not be parsed.</item>
+                <item name="turnstile-test-key-in-production" xsi:type="string" translatable="true">A Cloudflare Turnstile test secret is configured outside developer mode.</item>
             </argument>
         </arguments>
     </type>

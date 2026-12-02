@@ -17,6 +17,7 @@ use MageOS\Turnstile\Model\ValidationConfigBuilder;
 class ValidationConfigProvider implements ValidationConfigProviderInterface
 {
     private const XML_PATH_PRIVATE_KEY = 'recaptcha_frontend/type_mageos_turnstile/private_key';
+    private const XML_PATH_PUBLIC_KEY = 'recaptcha_frontend/type_mageos_turnstile/public_key';
 
     /**
      * @param ScopeConfigInterface $scopeConfig
@@ -36,7 +37,8 @@ class ValidationConfigProvider implements ValidationConfigProviderInterface
     public function get(): ValidationConfigInterface
     {
         return $this->builder->build(
-            trim((string)$this->scopeConfig->getValue(self::XML_PATH_PRIVATE_KEY, ScopeInterface::SCOPE_WEBSITE)),
+            (string)$this->scopeConfig->getValue(self::XML_PATH_PRIVATE_KEY, ScopeInterface::SCOPE_WEBSITE),
+            (string)$this->scopeConfig->getValue(self::XML_PATH_PUBLIC_KEY, ScopeInterface::SCOPE_WEBSITE),
             $this->expectedHostnames->forFrontend()
         );
     }

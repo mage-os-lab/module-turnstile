@@ -17,12 +17,14 @@ class ValidationConfig implements ValidationConfigInterface
      * @param string $remoteIp
      * @param string $validationFailureMessage
      * @param ValidationConfigExtensionInterface|null $extensionAttributes
+     * @param bool $siteKeyConfigured
      */
     public function __construct(
         private readonly string $privateKey,
         private readonly string $remoteIp,
         private readonly string $validationFailureMessage,
-        private readonly ?ValidationConfigExtensionInterface $extensionAttributes = null
+        private readonly ?ValidationConfigExtensionInterface $extensionAttributes = null,
+        private readonly bool $siteKeyConfigured = false
     ) {
     }
 
@@ -56,5 +58,15 @@ class ValidationConfig implements ValidationConfigInterface
     public function getExtensionAttributes(): ?ValidationConfigExtensionInterface
     {
         return $this->extensionAttributes;
+    }
+
+    /**
+     * Whether the site key of the same scope is set; without it no widget renders and no token can be valid.
+     *
+     * @return bool
+     */
+    public function isSiteKeyConfigured(): bool
+    {
+        return $this->siteKeyConfigured;
     }
 }

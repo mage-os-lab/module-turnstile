@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Test\Unit\Model;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\State;
 use Magento\Framework\HTTP\ClientFactory;
 use Magento\Framework\HTTP\ClientInterface;
 use Magento\Framework\Validation\ValidationResult;
@@ -19,14 +20,18 @@ use MageOS\Turnstile\Test\Unit\Support\ExtensionAttributesFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
-use Psr\Log\NullLogger;
 
+/**
+ * @SuppressWarnings(PHPMD.ExcessivePublicCount)
+ * @SuppressWarnings(PHPMD.TooManyPublicMethods)
+ */
 class SiteVerifierTest extends TestCase
 {
     use ExtensionAttributesFactory;
 
-    private const SECRET = '0x4AAAAAAAproductionSecret';
+    private const SECRET = 'production-secret-value';
     private const DUMMY_SECRET = '1x0000000000000000000000000000000AA';
+    private const DUMMY_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 
     /**
      * @var array<int, array{0: string, 1: array}>
@@ -34,14 +39,29 @@ class SiteVerifierTest extends TestCase
     private array $posts = [];
 
     /**
+     * @var array<int, mixed>
+     */
+    private array $timeouts = [];
+
+    /**
      * @var string[]
      */
     private array $consumed = [];
 
     /**
-     * @var bool
+     * @var \Throwable|null
      */
-    private bool $storeFails = false;
+    private ?\Throwable $storeException = null;
+
+    /**
+     * @var \Throwable|null
+     */
+    private ?\Throwable $clientException = null;
+
+    /**
+     * @var array<int, array{0: string, 1: string}>
+     */
+    private array $logs = [];
 
     /**
      * @var OncePerRequestLogger|null
@@ -49,9 +69,14 @@ class SiteVerifierTest extends TestCase
     private ?OncePerRequestLogger $oncePerRequestLogger = null;
 
     /**
-     * @var string[]
+     * @var string
      */
-    private array $warnings = [];
+    private string $mode = State::MODE_DEVELOPER;
+
+    /**
+     * @var mixed
+     */
+    private mixed $timeoutConfig = '10';
 
     public function testValidTokenPassesAndIsConsumed(): void
     {
@@ -76,16 +101,53 @@ class SiteVerifierTest extends TestCase
         $this->assertSame([], $this->posts);
     }
 
+    public function testTokenAtCloudflareMaximumLengthIsSent(): void
+    {
+        $this->assertTrue($this->verify(str_repeat('a', 2048), $this->ok())->isValid());
+    }
+
+    public function testTokenLongerThanCloudflareMaximumFailsWithoutCallingCloudflare(): void
+    {
+        $this->assertErrors(['turnstile-invalid-input-response'], $this->verify(str_repeat('a', 2049), $this->ok()));
+        $this->assertSame([], $this->posts);
+    }
+
     public function testMissingSecretFailsAsMisconfigured(): void
     {
         $this->assertErrors(['turnstile-misconfigured'], $this->verify('tok', $this->ok(), secret: ''));
         $this->assertSame([], $this->posts);
     }
 
+    public function testMissingSiteKeyWithSecretPresentFailsAsMisconfigured(): void
+    {
+        $this->assertErrors(['turnstile-misconfigured'], $this->verify('tok', $this->ok(), siteKeyConfigured: false));
+        $this->assertSame([], $this->posts);
+    }
+
+    #[DataProvider('secretsWithWhitespace')]
+    public function testSecretWithSurroundingWhitespaceFailsAsMisconfigured(string $secret): void
+    {
+        $this->assertErrors(['turnstile-misconfigured'], $this->verify('tok', $this->ok(), secret: $secret));
+        $this->assertSame([], $this->posts);
+    }
+
+    public static function secretsWithWhitespace(): array
+    {
+        return [
+            'trailing space' => [self::SECRET . ' '],
+            'leading newline' => ["\n" . self::SECRET],
+            'dummy with trailing space' => [self::DUMMY_SECRET . ' '],
+            'blank' => ['   '],
+        ];
+    }
+
     #[DataProvider('unavailableResponses')]
     public function testTransportAndProtocolFailuresFailClosed(int $status, string $body, bool $throw): void
     {
-        $result = $this->verify('tok', [$status, $body, $throw]);
+        if ($throw) {
+            $this->clientException = new \Exception('Operation timed out');
+        }
+        $result = $this->verify('tok', [$status, $body]);
 
         $this->assertErrors(['turnstile-unavailable'], $result);
         $this->assertSame([], $this->consumed);
@@ -104,7 +166,7 @@ class SiteVerifierTest extends TestCase
 
     public function testCloudflareRejectionIsPrefixed(): void
     {
-        $result = $this->verify('tok', [200, '{"success":false,"error-codes":["timeout-or-duplicate"]}', false]);
+        $result = $this->verify('tok', [200, '{"success":false,"error-codes":["timeout-or-duplicate"]}']);
 
         $this->assertErrors(['turnstile-timeout-or-duplicate'], $result);
         $this->assertSame([], $this->consumed);
@@ -112,13 +174,13 @@ class SiteVerifierTest extends TestCase
 
     public function testCloudflareRejectionWithoutCodesIsUnknownError(): void
     {
-        $this->assertErrors(['turnstile-unknown-error'], $this->verify('tok', [200, '{"success":false}', false]));
+        $this->assertErrors(['turnstile-unknown-error'], $this->verify('tok', [200, '{"success":false}']));
     }
 
     public function testSuccessThatIsNotBooleanTrueIsRejected(): void
     {
         $body = '{"success":"true","hostname":"shop.example.com","action":"contact"}';
-        $result = $this->verify('tok', [200, $body, false]);
+        $result = $this->verify('tok', [200, $body]);
 
         $this->assertFalse($result->isValid());
         $this->assertSame([], $this->consumed);
@@ -165,31 +227,53 @@ class SiteVerifierTest extends TestCase
 
     public function testReplayStoreErrorFailsClosed(): void
     {
-        $this->storeFails = true;
+        $this->storeException = new \RuntimeException('db down');
 
         $this->assertErrors(['turnstile-replay-store-error'], $this->verify('tok', $this->ok()));
     }
 
-    public function testDummySecretSkipsHostnameAndActionChecksAndWarnsOnce(): void
+    public function testDummySecretInDeveloperModeSkipsBindingAndReplayAndWarnsOnce(): void
     {
-        $dummyResponse = [200, '{"success":true,"hostname":"example.com","action":""}', false];
+        $dummyResponse = [200, '{"success":true,"hostname":"example.com","action":""}'];
 
-        $first = $this->verify('XXXX.DUMMY.TOKEN.XXXX', $dummyResponse, secret: self::DUMMY_SECRET, hostnames: []);
-        $second = $this->verify('XXXX.DUMMY.TOKEN.XXXX', $dummyResponse, secret: self::DUMMY_SECRET, hostnames: []);
+        $first = $this->verify(self::DUMMY_TOKEN, $dummyResponse, secret: self::DUMMY_SECRET, hostnames: []);
+        $second = $this->verify(self::DUMMY_TOKEN, $dummyResponse, secret: self::DUMMY_SECRET, hostnames: []);
 
         $this->assertTrue($first->isValid());
-        $this->assertErrors(['turnstile-token-replayed'], $second);
-        $this->assertCount(1, $this->warnings);
+        $this->assertTrue($second->isValid());
+        $this->assertSame([], $this->consumed);
+        $this->assertCount(1, $this->logs);
+        $this->assertSame('warning', $this->logs[0][0]);
+    }
+
+    #[DataProvider('nonDeveloperModes')]
+    public function testDummySecretOutsideDeveloperModeFailsClosed(string $mode): void
+    {
+        $this->mode = $mode;
+
+        $result = $this->verify(self::DUMMY_TOKEN, $this->ok(), secret: self::DUMMY_SECRET);
+
+        $this->assertErrors(['turnstile-test-key-in-production'], $result);
+        $this->assertSame([], $this->posts);
+        $this->assertSame([], $this->consumed);
+    }
+
+    public static function nonDeveloperModes(): array
+    {
+        return [
+            'production' => [State::MODE_PRODUCTION],
+            'default' => [State::MODE_DEFAULT],
+        ];
     }
 
     public function testSecretResemblingDummyIsNotTreatedAsDummy(): void
     {
-        $dummyResponse = [200, '{"success":true,"hostname":"example.com","action":""}', false];
+        $dummyResponse = [200, '{"success":true,"hostname":"example.com","action":""}'];
 
-        $result = $this->verify('tok', $dummyResponse, secret: self::DUMMY_SECRET . ' ');
+        $result = $this->verify('tok', $dummyResponse, secret: '1x0000000000000000000000000000000aa');
 
         $this->assertErrors(['turnstile-hostname-mismatch'], $result);
-        $this->assertSame([], $this->warnings);
+        $this->assertSame([], $this->logs);
     }
 
     public function testDummyKeysAreRecognisedByExactValueOnly(): void
@@ -201,27 +285,83 @@ class SiteVerifierTest extends TestCase
         $this->assertTrue($dummyKeys->isDummySecret('3x0000000000000000000000000000000AA'));
         $this->assertFalse($dummyKeys->isDummySecret('1x0000000000000000000000000000000aa'));
         $this->assertFalse($dummyKeys->isDummySecret('1x0000000000000000000000000000000AAB'));
+        $this->assertFalse($dummyKeys->isDummySecret(' 1x0000000000000000000000000000000AA'));
         $this->assertFalse($dummyKeys->isDummySecret('1x00000000000000000000AA'));
         $this->assertTrue($dummyKeys->isDummySiteKey('1x00000000000000000000AA'));
         $this->assertFalse($dummyKeys->isDummySiteKey('production-site-key'));
     }
 
+    #[DataProvider('timeouts')]
+    public function testTimeoutIsClampedAndApplied(mixed $configured, int $expected): void
+    {
+        $this->timeoutConfig = $configured;
+
+        $this->verify('tok', $this->ok());
+
+        $this->assertSame([$expected], $this->timeouts);
+    }
+
+    public static function timeouts(): array
+    {
+        return [
+            'configured' => ['5', 5],
+            'default when unset' => [null, 10],
+            'default when empty' => ['', 10],
+            'default when not a number' => ['ten', 10],
+            'default when fractional' => ['2.5', 10],
+            'default when zero' => ['0', 10],
+            'default when negative' => ['-3', 10],
+            'lower bound' => ['1', 1],
+            'upper bound' => ['30', 30],
+            'clamped above 30' => ['300', 30],
+        ];
+    }
+
+    public function testExceptionMessagesNeverReachTheLog(): void
+    {
+        $sentinel = 'SENTINEL-' . self::SECRET . '-tok';
+        $this->clientException = new \Exception($sentinel);
+        $this->verify('tok', $this->ok());
+
+        $this->clientException = null;
+        $this->storeException = new \RuntimeException($sentinel);
+        $this->verify('tok', $this->ok());
+
+        $this->assertCount(2, $this->logs);
+        foreach ($this->logs as [, $message]) {
+            $this->assertStringNotContainsString('SENTINEL', $message);
+            $this->assertStringNotContainsString(self::SECRET, $message);
+            $this->assertMatchesRegularExpression('/\[turnstile-[a-z-]+\]/', $message);
+            $this->assertStringContainsString('Exception', $message);
+        }
+    }
+
     /**
-     * @param array{0: int, 1: string, 2: bool} $response
+     * @param string $token
+     * @param array{0: int, 1: string} $response
+     * @param string $secret
+     * @param array $hostnames
+     * @param string $action
+     * @param bool $siteKeyConfigured
+     * @return ValidationResult
      */
     private function verify(
         string $token,
         array $response,
         string $secret = self::SECRET,
         array $hostnames = ['shop.example.com'],
-        string $action = 'contact'
+        string $action = 'contact',
+        bool $siteKeyConfigured = true
     ): ValidationResult {
-        [$status, $body, $throw] = $response;
+        [$status, $body] = $response;
         $client = $this->createStub(ClientInterface::class);
-        $client->method('post')->willReturnCallback(function (string $url, array $params) use ($throw): void {
+        $client->method('setTimeout')->willReturnCallback(function ($value): void {
+            $this->timeouts[] = $value;
+        });
+        $client->method('post')->willReturnCallback(function (string $url, array $params): void {
             $this->posts[] = [$url, $params];
-            if ($throw) {
-                throw new \Exception('Operation timed out');
+            if ($this->clientException !== null) {
+                throw $this->clientException;
             }
         });
         $client->method('getStatus')->willReturn($status);
@@ -230,7 +370,7 @@ class SiteVerifierTest extends TestCase
         $clientFactory->method('create')->willReturn($client);
 
         $scopeConfig = $this->createStub(ScopeConfigInterface::class);
-        $scopeConfig->method('getValue')->willReturn('5');
+        $scopeConfig->method('getValue')->willReturn($this->timeoutConfig);
 
         $resultFactory = $this->createStub(ValidationResultFactory::class);
         $resultFactory->method('create')->willReturnCallback(
@@ -239,8 +379,8 @@ class SiteVerifierTest extends TestCase
 
         $store = $this->createStub(ConsumedTokenStore::class);
         $store->method('consume')->willReturnCallback(function (string $token): bool {
-            if ($this->storeFails) {
-                throw new \RuntimeException('db down');
+            if ($this->storeException !== null) {
+                throw $this->storeException;
             }
             if (in_array($token, $this->consumed, true)) {
                 return false;
@@ -249,19 +389,11 @@ class SiteVerifierTest extends TestCase
             return true;
         });
 
-        if ($this->oncePerRequestLogger === null) {
-            $warnings = &$this->warnings;
-            $this->oncePerRequestLogger = new OncePerRequestLogger(new class ($warnings) extends AbstractLogger {
-                public function __construct(private array &$warnings)
-                {
-                }
+        $appState = $this->createStub(State::class);
+        $appState->method('getMode')->willReturn($this->mode);
 
-                public function log($level, \Stringable|string $message, array $context = []): void
-                {
-                    $this->warnings[] = (string)$message;
-                }
-            });
-        }
+        $logger = $this->logger();
+        $this->oncePerRequestLogger ??= new OncePerRequestLogger($logger);
 
         $verifier = new SiteVerifier(
             $clientFactory,
@@ -271,7 +403,8 @@ class SiteVerifierTest extends TestCase
             $store,
             new DummyKeys(),
             $this->oncePerRequestLogger,
-            new NullLogger()
+            $logger,
+            $appState
         );
 
         $config = new ValidationConfig(
@@ -282,25 +415,53 @@ class SiteVerifierTest extends TestCase
                 'provider' => 'mageos_turnstile',
                 'action' => $action,
                 'hostnames' => $hostnames,
-            ])
+            ]),
+            $siteKeyConfigured
         );
         return $verifier->verify($token, $config);
     }
 
     /**
-     * @return array{0: int, 1: string, 2: bool}
+     * @return AbstractLogger
+     */
+    private function logger(): AbstractLogger
+    {
+        $logs = &$this->logs;
+        return new class ($logs) extends AbstractLogger {
+            /**
+             * @param array $logs
+             */
+            public function __construct(private array &$logs)
+            {
+            }
+
+            /**
+             * @inheritdoc
+             */
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->logs[] = [(string)$level, (string)$message];
+            }
+        };
+    }
+
+    /**
+     * @param string $hostname
+     * @param string $action
+     * @return array{0: int, 1: string}
      */
     private function ok(string $hostname = 'shop.example.com', string $action = 'contact'): array
     {
         return [
             200,
             json_encode(['success' => true, 'hostname' => $hostname, 'action' => $action, 'error-codes' => []]),
-            false,
         ];
     }
 
     /**
      * @param string[] $codes
+     * @param ValidationResult $result
+     * @return void
      */
     private function assertErrors(array $codes, ValidationResult $result): void
     {

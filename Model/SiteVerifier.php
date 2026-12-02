@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Model;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\State;
 use Magento\Framework\HTTP\ClientFactory;
 use Magento\Framework\Validation\ValidationResult;
 use Magento\Framework\Validation\ValidationResultFactory;
-use Magento\ReCaptchaValidationApi\Api\Data\ValidationConfigInterface;
 use Magento\ReCaptchaValidationApi\Model\ErrorMessagesProvider;
 use Psr\Log\LoggerInterface;
 
@@ -20,6 +20,8 @@ class SiteVerifier
     public const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
     public const XML_PATH_TIMEOUT = 'recaptcha_frontend/type_mageos_turnstile/timeout';
     private const DEFAULT_TIMEOUT = 10;
+    private const MAX_TIMEOUT = 30;
+    private const MAX_TOKEN_LENGTH = 2048;
 
     /**
      * @param ClientFactory $clientFactory
@@ -30,6 +32,7 @@ class SiteVerifier
      * @param DummyKeys $dummyKeys
      * @param OncePerRequestLogger $oncePerRequestLogger
      * @param LoggerInterface $logger
+     * @param State $appState
      */
     public function __construct(
         private readonly ClientFactory $clientFactory,
@@ -39,7 +42,8 @@ class SiteVerifier
         private readonly ConsumedTokenStore $consumedTokenStore,
         private readonly DummyKeys $dummyKeys,
         private readonly OncePerRequestLogger $oncePerRequestLogger,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly State $appState
     ) {
     }
 
@@ -47,17 +51,15 @@ class SiteVerifier
      * Verify a token against Cloudflare siteverify and the bound hostname, action and replay policy.
      *
      * @param string $token
-     * @param ValidationConfigInterface $config
+     * @param ValidationConfig $config
      * @return ValidationResult
      */
-    public function verify(string $token, ValidationConfigInterface $config): ValidationResult
+    public function verify(string $token, ValidationConfig $config): ValidationResult
     {
         $secret = $config->getPrivateKey();
-        if (trim($secret) === '') {
-            return $this->fail(ErrorCode::MISCONFIGURED);
-        }
-        if (trim($token) === '') {
-            return $this->fail(ErrorCode::MISSING_INPUT);
+        $precondition = $this->checkPreconditions($token, $secret, $config);
+        if ($precondition !== null) {
+            return $this->fail($precondition);
         }
 
         $isDummySecret = $this->dummyKeys->isDummySecret($secret);
@@ -66,11 +68,18 @@ class SiteVerifier
             'strtolower',
             array_filter((array)$extensionAttributes?->getMageosExpectedHostnames(), 'is_string')
         );
-        $expectedAction = (string)$extensionAttributes?->getMageosExpectedAction();
         if ($isDummySecret) {
+            if ($this->appState->getMode() !== State::MODE_DEVELOPER) {
+                $this->oncePerRequestLogger->critical(
+                    'dummy-secret-production',
+                    'Turnstile: a Cloudflare test secret is configured outside developer mode; '
+                    . 'protected forms reject every submission [' . ErrorCode::TEST_KEY_IN_PRODUCTION . ']'
+                );
+                return $this->fail(ErrorCode::TEST_KEY_IN_PRODUCTION);
+            }
             $this->oncePerRequestLogger->warning(
                 'dummy-secret',
-                'Turnstile: a Cloudflare test secret is configured; hostname and action checks are skipped.'
+                'Turnstile: a Cloudflare test secret is configured; hostname, action and replay checks are skipped.'
             );
         } elseif ($expectedHostnames === []) {
             return $this->fail(ErrorCode::HOSTNAME_POLICY_EMPTY);
@@ -83,26 +92,83 @@ class SiteVerifier
         if (($response['success'] ?? null) !== true) {
             return $this->failWithCloudflareCodes($response['error-codes'] ?? []);
         }
-        if (!$isDummySecret) {
-            $hostname = strtolower((string)($response['hostname'] ?? ''));
-            if (!in_array($hostname, $expectedHostnames, true)) {
-                return $this->fail(ErrorCode::HOSTNAME_MISMATCH);
-            }
-            if ($expectedAction === '' || ($response['action'] ?? null) !== $expectedAction) {
-                return $this->fail(ErrorCode::ACTION_MISMATCH);
-            }
+        if ($isDummySecret) {
+            return $this->validationResultFactory->create(['errors' => []]);
         }
 
-        try {
-            if (!$this->consumedTokenStore->consume($token)) {
-                return $this->fail(ErrorCode::TOKEN_REPLAYED);
-            }
-        } catch (\Throwable $e) {
-            $this->logger->critical('Turnstile: replay store unavailable: ' . get_class($e) . ': ' . $e->getMessage());
-            return $this->fail(ErrorCode::REPLAY_STORE_ERROR);
+        $bindingError = $this->checkBinding(
+            $response,
+            $expectedHostnames,
+            (string)$extensionAttributes?->getMageosExpectedAction()
+        );
+        if ($bindingError !== null) {
+            return $this->fail($bindingError);
         }
-
+        $replayError = $this->consume($token);
+        if ($replayError !== null) {
+            return $this->fail($replayError);
+        }
         return $this->validationResultFactory->create(['errors' => []]);
+    }
+
+    /**
+     * Error code for a configuration or token that cannot be verified at all, without calling Cloudflare.
+     *
+     * @param string $token
+     * @param string $secret
+     * @param ValidationConfig $config
+     * @return string|null
+     */
+    private function checkPreconditions(string $token, string $secret, ValidationConfig $config): ?string
+    {
+        if ($secret === '' || $secret !== trim($secret) || !$config->isSiteKeyConfigured()) {
+            return ErrorCode::MISCONFIGURED;
+        }
+        if (trim($token) === '') {
+            return ErrorCode::MISSING_INPUT;
+        }
+        if (strlen($token) > self::MAX_TOKEN_LENGTH) {
+            return ErrorCode::INVALID_INPUT_RESPONSE;
+        }
+        return null;
+    }
+
+    /**
+     * Error code when the token was issued for another hostname or form.
+     *
+     * @param array $response
+     * @param string[] $expectedHostnames
+     * @param string $expectedAction
+     * @return string|null
+     */
+    private function checkBinding(array $response, array $expectedHostnames, string $expectedAction): ?string
+    {
+        $hostname = strtolower((string)($response['hostname'] ?? ''));
+        if (!in_array($hostname, $expectedHostnames, true)) {
+            return ErrorCode::HOSTNAME_MISMATCH;
+        }
+        if ($expectedAction === '' || ($response['action'] ?? null) !== $expectedAction) {
+            return ErrorCode::ACTION_MISMATCH;
+        }
+        return null;
+    }
+
+    /**
+     * Error code when the token was used before or its use cannot be recorded.
+     *
+     * @param string $token
+     * @return string|null
+     */
+    private function consume(string $token): ?string
+    {
+        try {
+            return $this->consumedTokenStore->consume($token) ? null : ErrorCode::TOKEN_REPLAYED;
+        } catch (\Throwable $e) {
+            $this->logger->critical(
+                'Turnstile: replay store failed [' . ErrorCode::REPLAY_STORE_ERROR . '] ' . get_class($e)
+            );
+            return ErrorCode::REPLAY_STORE_ERROR;
+        }
     }
 
     /**
@@ -131,7 +197,9 @@ class SiteVerifier
             $status = (int)$client->getStatus();
             $body = (string)$client->getBody();
         } catch (\Throwable $e) {
-            $this->logger->error('Turnstile: siteverify request failed: ' . get_class($e) . ': ' . $e->getMessage());
+            $this->logger->error(
+                'Turnstile: siteverify request failed [' . ErrorCode::UNAVAILABLE . '] ' . get_class($e)
+            );
             return null;
         }
         if ($status !== 200) {
@@ -187,14 +255,17 @@ class SiteVerifier
     }
 
     /**
-     * Siteverify timeout in seconds.
+     * Siteverify timeout in seconds: a positive integer, at most 30, else the default.
      *
      * @return int
      */
     private function getTimeout(): int
     {
-        $timeout = (int)$this->scopeConfig->getValue(self::XML_PATH_TIMEOUT);
-        return $timeout > 0 ? $timeout : self::DEFAULT_TIMEOUT;
+        $configured = trim((string)$this->scopeConfig->getValue(self::XML_PATH_TIMEOUT));
+        if (preg_match('/^[1-9][0-9]*$/D', $configured) !== 1) {
+            return self::DEFAULT_TIMEOUT;
+        }
+        return min((int)$configured, self::MAX_TIMEOUT);
     }
 
     /**
