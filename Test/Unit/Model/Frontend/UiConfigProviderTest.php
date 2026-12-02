@@ -8,6 +8,7 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Locale\ResolverInterface;
 use MageOS\Turnstile\Model\Frontend\UiConfigProvider;
 use MageOS\Turnstile\Model\LanguageMapper;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class UiConfigProviderTest extends TestCase
@@ -43,4 +44,26 @@ class UiConfigProviderTest extends TestCase
             (new UiConfigProvider($scopeConfig, new LanguageMapper($localeResolver)))->get()
         );
     }
+    #[DataProvider('languages')]
+    public function testLanguageConfiguration(string $configured, string $locale, string $expected): void
+    {
+        $config = $this->createStub(ScopeConfigInterface::class);
+        $config->method('getValue')->willReturnCallback(
+            static fn (string $path) => str_ends_with($path, '/language') ? $configured : null
+        );
+        $resolver = $this->createStub(ResolverInterface::class);
+        $resolver->method('getLocale')->willReturn($locale);
+        $result = (new UiConfigProvider($config, new LanguageMapper($resolver)))->get();
+        $this->assertSame($expected, $result['rendering']['language']);
+    }
+
+    public static function languages(): array
+    {
+        return [
+            ['FR_fr', 'pl_PL', 'fr-fr'],
+            ['auto', 'cy_GB', 'auto'],
+            ['unsupported', 'pl_PL', 'auto'],
+        ];
+    }
+
 }

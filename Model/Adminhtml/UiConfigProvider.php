@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MageOS\Turnstile\Model\Adminhtml;
 
+use Magento\Backend\Model\Auth\Session;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\ReCaptchaUi\Model\UiConfigProviderInterface;
 use MageOS\Turnstile\Model\CaptchaType;
@@ -19,10 +20,12 @@ class UiConfigProvider implements UiConfigProviderInterface
     /**
      * @param ScopeConfigInterface $scopeConfig
      * @param LanguageMapper $languageMapper
+     * @param Session $authSession
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
-        private readonly LanguageMapper $languageMapper
+        private readonly LanguageMapper $languageMapper,
+        private readonly Session $authSession
     ) {
     }
 
@@ -37,13 +40,27 @@ class UiConfigProvider implements UiConfigProviderInterface
                 'theme' => $this->getValue('theme', 'auto'),
                 'size' => $this->getValue('size', 'normal'),
                 'appearance' => 'always',
-                'language' => $this->languageMapper->resolve($this->getValue('language', LanguageMapper::AUTO)),
+                'language' => $this->getLanguage(),
                 'action' => '',
                 'response-field-name' => 'g-recaptcha-response',
                 'provider' => CaptchaType::CODE,
             ],
             'invisible' => false,
         ];
+    }
+
+    private function getLanguage(): string
+    {
+        $configured = $this->getValue('language', LanguageMapper::AUTO);
+        if (strtolower($configured) !== LanguageMapper::AUTO) {
+            return $this->languageMapper->mapLocale($configured);
+        }
+        $user = $this->authSession->getUser();
+        $locale = $user ? (string)$user->getInterfaceLocale() : '';
+        if ($locale === '') {
+            $locale = (string)$this->scopeConfig->getValue('general/locale/code');
+        }
+        return $this->languageMapper->mapLocale($locale);
     }
 
     /**

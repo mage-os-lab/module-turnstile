@@ -26,6 +26,10 @@ class LanguageMapperTest extends TestCase
             'simplified chinese' => ['zh_Hans_CN', 'zh-cn'],
             'traditional chinese hong kong' => ['zh_Hant_HK', 'zh-tw'],
             'unsupported language' => ['cy_GB', 'auto'],
+            'hyphen case normalization' => ['PL-pl', 'pl-pl'],
+            'filipino' => ['fil', 'tl'],
+            'filipino philippines' => ['fil_PH', 'tl-ph'],
+            'nynorsk' => ['nn_NO', 'nb-no'],
             'empty' => ['', 'auto'],
         ];
     }
@@ -45,6 +49,15 @@ class LanguageMapperTest extends TestCase
     public function testExplicitSettingWins(): void
     {
         $this->assertSame('fr', $this->mapper('de_DE')->resolve(' FR '));
+    }
+
+    #[DataProvider('locales')]
+    public function testExplicitSettingIsMappedAndValidated(string $configured, string $expected): void
+    {
+        if ($configured === '') {
+            $expected = 'de-de';
+        }
+        $this->assertSame($expected, $this->mapper('de_DE')->resolve($configured));
     }
 
     private function mapper(string $locale): LanguageMapper

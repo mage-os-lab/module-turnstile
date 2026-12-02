@@ -51,7 +51,7 @@ class LanguageMapper
     {
         $configured = strtolower(trim($configured));
         if ($configured !== '' && $configured !== self::AUTO) {
-            return $configured;
+            return $this->mapLocale($configured);
         }
         return $this->mapLocale((string)$this->localeResolver->getLocale());
     }
@@ -64,7 +64,8 @@ class LanguageMapper
      */
     public function mapLocale(string $locale): string
     {
-        $parts = explode('_', strtolower(trim($locale)));
+        $parts = explode('_', str_replace('-', '_', strtolower(trim($locale))));
+        $parts[0] = ['fil' => 'tl', 'nn' => 'nb'][$parts[0]] ?? $parts[0];
         if ($parts[0] === '') {
             return self::AUTO;
         }
