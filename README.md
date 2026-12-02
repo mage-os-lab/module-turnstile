@@ -26,10 +26,18 @@ Classes and interfaces this module references that carry no `@api` annotation:
 | `Magento\ReCaptchaValidationApi\Api\Data\ValidationConfigExtensionFactory`, `ValidationConfigExtensionInterface` | `Model/ValidationConfigBuilder.php`, plugins | Generated from `etc/extension_attributes.xml` for the `@api` interface `ValidationConfigInterface`; the core reCAPTCHA v3 provider uses the same factory. |
 | `Magento\ReCaptchaAdminUi\Model\OptionSource\Type` | `etc/di.xml` | Virtual type of the `@api` class `OptionSource`; the only registry of captcha type options. |
 | `Psr\Log\LoggerInterface` | several | PSR-3, not a Magento type. |
-| `systemConfigSourceAggregated` (virtual type, marked `@api` in Magento_Config `di.xml`, of `ConfigSourceAggregated`, which has no annotation) | `etc/di.xml` → `Model/ExpectedHostnames.php` | Only read-only source of unprocessed configuration; needed to tell stored base URLs from placeholder values resolved from the request host. Typed as `ConfigSourceInterface` (`@api`). |
 
 Contracts that are not PHP types and therefore carry no `@api` either:
 
 - Provider pool keys `mageos_turnstile` (frontend/adminhtml) and `frontend_mageos_turnstile` / `admin_mageos_turnstile` (global): the global `CaptchaTypeResolver` prefixes the area code; `Model/CaptchaType.php` and the plugin on `IsCaptchaEnabledInterface` rely on that convention.
 - Config paths `recaptcha_frontend/type_for/*`, `recaptcha_backend/type_for/*`, `web/{secure,unsecure}/{base_url,base_link_url}`, `web/secure/use_in_adminhtml`, `admin/url/use_custom`, `admin/url/custom`, and the layout of the unprocessed configuration tree (`default` / `websites/<code>` / `stores/<code>`).
 - The `rendering` array keys of the UI config, which the frontend JavaScript of this module consumes.
+- Storefront JavaScript (RequireJS mixins, no `@api` in JavaScript): `Magento_ReCaptchaFrontendUi/js/reCaptcha` (method names `_loadApi`, `renderReCaptcha`, `initCaptcha`, `initParentForm`, `reCaptchaCallback`, `validateReCaptcha`, `getReCaptchaId`, `getIsInvisibleRecaptcha`, the `-wrapper` / `.g-recaptcha` markup and the template ids `Magento_ReCaptchaFrontendUi/reCaptcha` and `Magento_ReCaptchaCheckout/reCaptcha`), `Magento_ReCaptchaWebapiUi/js/webapiReCaptcha` and the fields `tokens`, `triggers`, `_listeners`, `_isInvisibleType` of `Magento_ReCaptchaWebapiUi/js/webapiReCaptchaRegistry`, `Magento_ReCaptchaCheckoutSalesRule/js/checkout-sales-rule`, `Magento_ReCaptchaPaypal/js/reCaptchaPaypal`, `Magento_Ui/js/view/messages`, and the `.recaptcha-checkout-place-order .g-recaptcha` selector of the core place-order mixin.
+
+## Storefront and admin rendering
+
+- Luma: every form whose type is `mageos_turnstile` renders through the core reCAPTCHA UI components; mixins swap the lifecycle (own `api.js` loader with `render=explicit`, own onload callback, own widget registry, `turnstile.render`/`execute`/`reset`/`remove`) only for instances whose `rendering.provider` is `mageos_turnstile`. Google instances on the same page are untouched; `window.grecaptcha` is never read or defined by Turnstile instances.
+- Web API forms (checkout place order and coupon): a trigger drops any earlier token, takes the widget's valid token or runs a new challenge, delivers it to exactly one listener and resets the widget, so a retry after a failed request uses a new token. Turnstile tokens are never stored in the core registry's `tokens` map.
+- Appearance `execute` renders with `execution: execute` (token requested on submit); the other appearances run on render.
+- Admin login and forgot password: a plugin on `Magento\ReCaptchaUi\Block\ReCaptcha` (adminhtml) swaps in `admin/turnstile.phtml`, which has no inline script and initialises `MageOS_Turnstile/js/admin-turnstile` through `data-mage-init`.
+- Language "auto" follows the store (or admin user) locale mapped to a Turnstile language code, falling back to Turnstile's own `auto`.
