@@ -20,6 +20,8 @@ class PurgeConsumedTokens
     }
 
     /**
+     * Delete expired replay records.
+     *
      * @return void
      */
     public function execute(): void

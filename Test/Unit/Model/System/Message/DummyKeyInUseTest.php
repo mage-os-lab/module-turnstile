@@ -42,7 +42,8 @@ class DummyKeyInUseTest extends TestCase
     {
         $scopeConfig = $this->createStub(ScopeConfigInterface::class);
         $scopeConfig->method('getValue')->willReturnCallback(
-            static fn (string $path, string $scope = 'default', $code = null) => $config[$path . '|' . $scope . '|' . $code] ?? null
+            static fn (string $path, string $scope = 'default', $code = null)
+                => $config[$path . '|' . $scope . '|' . $code] ?? null
         );
         $websites = [];
         foreach ([1, 2] as $id) {

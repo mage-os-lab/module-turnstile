@@ -22,6 +22,8 @@ class SetActionOnUiConfig
     }
 
     /**
+     * Set the form action on Turnstile rendering options.
+     *
      * @param UiConfigResolverInterface $subject
      * @param array $result
      * @param string $key

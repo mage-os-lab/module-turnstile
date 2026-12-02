@@ -38,8 +38,14 @@ class SiteVerifierTest extends TestCase
      */
     private array $consumed = [];
 
+    /**
+     * @var bool
+     */
     private bool $storeFails = false;
 
+    /**
+     * @var OncePerRequestLogger|null
+     */
     private ?OncePerRequestLogger $oncePerRequestLogger = null;
 
     /**
@@ -111,7 +117,8 @@ class SiteVerifierTest extends TestCase
 
     public function testSuccessThatIsNotBooleanTrueIsRejected(): void
     {
-        $result = $this->verify('tok', [200, '{"success":"true","hostname":"shop.example.com","action":"contact"}', false]);
+        $body = '{"success":"true","hostname":"shop.example.com","action":"contact"}';
+        $result = $this->verify('tok', [200, $body, false]);
 
         $this->assertFalse($result->isValid());
         $this->assertSame([], $this->consumed);
@@ -196,7 +203,7 @@ class SiteVerifierTest extends TestCase
         $this->assertFalse($dummyKeys->isDummySecret('1x0000000000000000000000000000000AAB'));
         $this->assertFalse($dummyKeys->isDummySecret('1x00000000000000000000AA'));
         $this->assertTrue($dummyKeys->isDummySiteKey('1x00000000000000000000AA'));
-        $this->assertFalse($dummyKeys->isDummySiteKey('0x4AAAAAAA00000000000000'));
+        $this->assertFalse($dummyKeys->isDummySiteKey('production-site-key'));
     }
 
     /**

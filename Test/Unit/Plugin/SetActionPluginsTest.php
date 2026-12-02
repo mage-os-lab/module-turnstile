@@ -20,7 +20,12 @@ class SetActionPluginsTest extends TestCase
 
     public function testValidationConfigOfTurnstileGetsMappedFormAction(): void
     {
-        $config = new ValidationConfig('k', '', '', $this->createExtensionAttributes(['provider' => 'mageos_turnstile']));
+        $config = new ValidationConfig(
+            'k',
+            '',
+            '',
+            $this->createExtensionAttributes(['provider' => 'mageos_turnstile'])
+        );
         $plugin = new SetExpectedActionOnValidationConfig(new ActionMapper());
 
         $plugin->afterGet($this->createStub(ValidationConfigResolverInterface::class), $config, 'customer_login');

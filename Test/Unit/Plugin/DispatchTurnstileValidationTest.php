@@ -21,7 +21,14 @@ class DispatchTurnstileValidationTest extends TestCase
 {
     use ExtensionAttributesFactory;
 
+    /**
+     * @var SiteVerifier&MockObject
+     */
     private SiteVerifier&MockObject $siteVerifier;
+
+    /**
+     * @var DispatchTurnstileValidation
+     */
     private DispatchTurnstileValidation $plugin;
 
     protected function setUp(): void
@@ -41,7 +48,12 @@ class DispatchTurnstileValidationTest extends TestCase
 
     public function testTurnstileConfigGoesToVerifierAndNeverToNextValidator(): void
     {
-        $config = new ValidationConfig('s', '', '', $this->createExtensionAttributes(['provider' => 'mageos_turnstile']));
+        $config = new ValidationConfig(
+            's',
+            '',
+            '',
+            $this->createExtensionAttributes(['provider' => 'mageos_turnstile'])
+        );
         $verdict = new ValidationResult([]);
         $this->siteVerifier->expects($this->once())->method('verify')->with('tok', $config)->willReturn($verdict);
 

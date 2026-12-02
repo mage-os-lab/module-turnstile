@@ -44,6 +44,8 @@ class UiConfigProvider implements UiConfigProviderInterface
     }
 
     /**
+     * Default-scope value of a display option, or the default when unset.
+     *
      * @param string $field
      * @param string $default
      * @return string

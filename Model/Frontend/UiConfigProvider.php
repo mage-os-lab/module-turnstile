@@ -49,13 +49,17 @@ class UiConfigProvider implements UiConfigProviderInterface
     }
 
     /**
+     * Store-view value of a display option, or the default when unset.
+     *
      * @param string $field
      * @param string $default
      * @return string
      */
     private function getStoreValue(string $field, string $default): string
     {
-        $value = trim((string)$this->scopeConfig->getValue(self::XML_PATH_PREFIX . $field, ScopeInterface::SCOPE_STORE));
+        $value = trim(
+            (string)$this->scopeConfig->getValue(self::XML_PATH_PREFIX . $field, ScopeInterface::SCOPE_STORE)
+        );
         return $value !== '' ? $value : $default;
     }
 }

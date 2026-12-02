@@ -15,7 +15,10 @@ class ExpectedHostnamesTest extends TestCase
     public function testFrontendConfiguredListWins(): void
     {
         $subject = $this->subject(
-            [ExpectedHostnames::XML_PATH_FRONTEND . '|website|' => "Shop.Example.com\nhttps://m.example.com/path, bad_host!"],
+            [
+                ExpectedHostnames::XML_PATH_FRONTEND . '|website|'
+                    => "Shop.Example.com\nhttps://m.example.com/path, bad_host!",
+            ],
             []
         );
 

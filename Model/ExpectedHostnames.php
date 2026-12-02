@@ -77,7 +77,8 @@ class ExpectedHostnames
         }
 
         if ($this->scopeConfig->isSetFlag(self::XML_PATH_ADMIN_USE_CUSTOM_URL)) {
-            return $this->unique([$this->hostOf((string)$this->scopeConfig->getValue(self::XML_PATH_ADMIN_CUSTOM_URL))]);
+            $customUrl = (string)$this->scopeConfig->getValue(self::XML_PATH_ADMIN_CUSTOM_URL);
+            return $this->unique([$this->hostOf($customUrl)]);
         }
         $hosts = [];
         foreach (self::BASE_URL_PATHS as $path) {
@@ -126,6 +127,8 @@ class ExpectedHostnames
     }
 
     /**
+     * Drop empty and duplicate entries.
+     *
      * @param string[] $hosts
      * @return string[]
      */

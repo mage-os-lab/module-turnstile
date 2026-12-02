@@ -19,26 +19,36 @@ trait ExtensionAttributesFactory
     private function createExtensionAttributes(array $values = []): ValidationConfigExtensionInterface
     {
         /** @var TestCase $this */
-        $state = new \ArrayObject($values);
+        $state = new class ($values) {
+            /**
+             * @param array $values
+             */
+            public function __construct(public array $values)
+            {
+            }
+        };
         $stub = $this->createStub(ValidationConfigExtensionInterface::class);
-        $stub->method('getMageosCaptchaProvider')->willReturnCallback(static fn () => $state['provider'] ?? null);
-        $stub->method('getMageosExpectedAction')->willReturnCallback(static fn () => $state['action'] ?? null);
-        $stub->method('getMageosExpectedHostnames')->willReturnCallback(static fn () => $state['hostnames'] ?? null);
+        $stub->method('getMageosCaptchaProvider')
+            ->willReturnCallback(static fn () => $state->values['provider'] ?? null);
+        $stub->method('getMageosExpectedAction')
+            ->willReturnCallback(static fn () => $state->values['action'] ?? null);
+        $stub->method('getMageosExpectedHostnames')
+            ->willReturnCallback(static fn () => $state->values['hostnames'] ?? null);
         $stub->method('setMageosCaptchaProvider')->willReturnCallback(
             static function ($value) use ($state, &$stub) {
-                $state['provider'] = $value;
+                $state->values['provider'] = $value;
                 return $stub;
             }
         );
         $stub->method('setMageosExpectedAction')->willReturnCallback(
             static function ($value) use ($state, &$stub) {
-                $state['action'] = $value;
+                $state->values['action'] = $value;
                 return $stub;
             }
         );
         $stub->method('setMageosExpectedHostnames')->willReturnCallback(
             static function ($value) use ($state, &$stub) {
-                $state['hostnames'] = $value;
+                $state->values['hostnames'] = $value;
                 return $stub;
             }
         );

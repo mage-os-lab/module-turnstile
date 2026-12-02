@@ -25,6 +25,8 @@ class OncePerRequestLogger
     }
 
     /**
+     * Log a warning the first time the id is seen in this request.
+     *
      * @param string $id
      * @param string $message
      * @return void
@@ -37,6 +39,8 @@ class OncePerRequestLogger
     }
 
     /**
+     * Log a critical message the first time the id is seen in this request.
+     *
      * @param string $id
      * @param string $message
      * @return void
@@ -49,6 +53,8 @@ class OncePerRequestLogger
     }
 
     /**
+     * Mark the id as logged.
+     *
      * @param string $id
      * @return bool True when the id had not been logged yet
      */

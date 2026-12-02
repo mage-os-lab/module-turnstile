@@ -38,6 +38,8 @@ class DispatchTurnstileValidation
     }
 
     /**
+     * Send Turnstile configurations to the Turnstile verifier.
+     *
      * @param ValidatorInterface $subject
      * @param callable $proceed
      * @param string $reCaptchaResponse

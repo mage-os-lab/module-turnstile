@@ -35,6 +35,8 @@ class DummyKeys
     }
 
     /**
+     * Whether the site key is one of Cloudflare's documented test site keys (exact match).
+     *
      * @param string $siteKey
      * @return bool
      */

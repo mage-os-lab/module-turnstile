@@ -74,6 +74,8 @@ class DummyKeyInUse implements MessageInterface
     }
 
     /**
+     * Whether the admin, default or any website scope holds a test key.
+     *
      * @return bool
      */
     private function findDummyKey(): bool

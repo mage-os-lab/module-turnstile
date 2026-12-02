@@ -44,6 +44,8 @@ class SiteVerifier
     }
 
     /**
+     * Verify a token against Cloudflare siteverify and the bound hostname, action and replay policy.
+     *
      * @param string $token
      * @param ValidationConfigInterface $config
      * @return ValidationResult
@@ -150,6 +152,8 @@ class SiteVerifier
     }
 
     /**
+     * Failure result carrying Cloudflare error codes as "turnstile-<code>".
+     *
      * @param mixed $codes
      * @return ValidationResult
      */
@@ -170,6 +174,8 @@ class SiteVerifier
     }
 
     /**
+     * Failure result with a single error code.
+     *
      * @param string $code
      * @return ValidationResult
      */
@@ -181,6 +187,8 @@ class SiteVerifier
     }
 
     /**
+     * Siteverify timeout in seconds.
+     *
      * @return int
      */
     private function getTimeout(): int
@@ -190,13 +198,15 @@ class SiteVerifier
     }
 
     /**
+     * Random RFC 4122 version 4 UUID for the siteverify idempotency key.
+     *
      * @return string
      */
     private function uuid4(): string
     {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr(ord($bytes[6]) & 0x0f | 0x40);
-        $bytes[8] = chr(ord($bytes[8]) & 0x3f | 0x80);
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+        $hex = bin2hex(random_bytes(16));
+        $hex[12] = '4';
+        $hex[16] = dechex(hexdec($hex[16]) & 0x3 | 0x8);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split($hex, 4));
     }
 }

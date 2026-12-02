@@ -30,6 +30,8 @@ class FailClosedWhenKeysMissing
     }
 
     /**
+     * Report a Turnstile form with missing keys as enabled.
+     *
      * @param IsCaptchaEnabledInterface $subject
      * @param bool $result
      * @param string $key
