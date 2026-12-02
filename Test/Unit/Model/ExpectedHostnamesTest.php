@@ -4,30 +4,24 @@ declare(strict_types=1);
 
 namespace MageOS\Turnstile\Test\Unit\Model;
 
-use Magento\Framework\App\Config\ConfigSourceInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Api\Data\StoreInterface;
-use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Turnstile\Model\ExpectedHostnames;
 use MageOS\Turnstile\Model\OncePerRequestLogger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 
 class ExpectedHostnamesTest extends TestCase
 {
     /**
-     * @var array<string, mixed> "path|scope|scopeCode" => processed value, as ScopeConfigInterface returns it
+     * @var array<string, mixed> "path|scope|scopeCode" => value as ScopeConfigInterface returns it
      */
     private array $config = [];
 
     /**
-     * @var array Raw (unprocessed) configuration tree: default / websites / stores
-     */
-    private array $raw = [];
-
-    /**
-     * @var array<int, array{id: int, code: string, website: int, active: bool}>
+     * @var array<int, array{id: int, website: int, active: bool}>
      */
     private array $stores = [];
 
@@ -36,53 +30,52 @@ class ExpectedHostnamesTest extends TestCase
      */
     private array $logs = [];
 
-    /**
-     * @var int
-     */
-    private int $rawLoads = 0;
-
-    /**
-     * @var int
-     */
-    private int $storeListLoads = 0;
-
-    public function testFrontendConfiguredListWinsWithoutReadingBaseUrls(): void
+    public function testFrontendConfiguredListWins(): void
     {
         $this->config[ExpectedHostnames::XML_PATH_FRONTEND . '|website|']
             = "Shop.Example.com\nhttps://m.example.com/path, bad_host!";
-        $this->addStore(1, 'default', 1);
+        $this->addStore(1, 1);
+        $this->config['web/secure/base_url|store|1'] = 'https://base.example.com/';
 
         $this->assertSame(['shop.example.com', 'm.example.com'], $this->subject()->forFrontend());
-        $this->assertSame(0, $this->rawLoads);
     }
 
-    public function testFrontendExplicitListWithoutValidHostIsEmptyAndLoggedOnceWithoutFallback(): void
+    #[DataProvider('unusableExplicitLists')]
+    public function testFrontendUnusableExplicitListIsEmptyAndLoggedOnceWithoutFallback(string $list): void
     {
-        $this->config[ExpectedHostnames::XML_PATH_FRONTEND . '|website|'] = 'bad_host! https:// ,';
-        $this->addStore(1, 'default', 1);
-        $this->raw['default']['web']['secure']['base_url'] = 'https://shop.example.com/';
+        $this->config[ExpectedHostnames::XML_PATH_FRONTEND . '|website|'] = $list;
+        $this->addStore(1, 1);
+        $this->config['web/secure/base_url|store|1'] = 'https://shop.example.com/';
         $subject = $this->subject();
 
         $this->assertSame([], $subject->forFrontend());
         $this->assertSame([], $subject->forFrontend());
-        $this->assertSame(0, $this->rawLoads);
         $this->assertCount(1, $this->logs);
         $this->assertStringContainsString('storefront', $this->logs[0]);
     }
 
-    public function testFrontendFallbackUsesStoredBaseUrlsOfActiveStoresOfCurrentWebsite(): void
+    public static function unusableExplicitLists(): array
     {
-        $this->addStore(1, 'default', 1);
-        $this->addStore(2, 'de', 1);
-        $this->addStore(3, 'outlet', 2);
-        $this->addStore(4, 'closed', 1, false);
-        $this->raw['default']['web']['unsecure']['base_url'] = 'http://one.example.com/';
-        $this->raw['default']['web']['secure']['base_url'] = 'https://one.example.com/';
-        $this->raw['stores']['de']['web']['secure']['base_url'] = 'https://de.example.com/';
-        $this->raw['stores']['de']['web']['unsecure']['base_link_url'] = 'http://link.example.com/';
-        $this->raw['websites']['outlet_site']['web']['secure']['base_url'] = 'https://outlet.example.com/';
-        $this->raw['stores']['outlet']['web']['secure']['base_url'] = 'https://outlet.example.com/';
-        $this->raw['stores']['closed']['web']['secure']['base_url'] = 'https://closed.example.com/';
+        return [
+            'no valid host' => ['bad_host! https:// ,'],
+            'unresolved placeholder' => ['{{base_url}}'],
+            'placeholder next to a valid host' => ["shop.example.com\n{{secure_base_url}}"],
+            'placeholder inside a URL' => ['https://{{host}}/'],
+        ];
+    }
+
+    public function testFrontendFallbackUsesBaseUrlsOfActiveStoresOfCurrentWebsite(): void
+    {
+        $this->addStore(1, 1);
+        $this->addStore(2, 1);
+        $this->addStore(3, 2);
+        $this->addStore(4, 1, false);
+        $this->config['web/unsecure/base_url|store|1'] = 'http://one.example.com/';
+        $this->config['web/secure/base_url|store|1'] = 'https://one.example.com/';
+        $this->config['web/unsecure/base_link_url|store|2'] = 'http://link.example.com/';
+        $this->config['web/secure/base_url|store|2'] = 'https://de.example.com/';
+        $this->config['web/secure/base_url|store|3'] = 'https://outlet.example.com/';
+        $this->config['web/secure/base_url|store|4'] = 'https://closed.example.com/';
 
         $this->assertSame(
             ['one.example.com', 'link.example.com', 'de.example.com'],
@@ -90,66 +83,29 @@ class ExpectedHostnamesTest extends TestCase
         );
     }
 
-    public function testFrontendFallbackDropsPlaceholderDerivedValues(): void
+    public function testFrontendResolvesToEmptyListWhenNothingUsable(): void
     {
-        $this->addStore(1, 'default', 1);
-        $this->raw['default']['web']['unsecure']['base_url'] = '{{base_url}}';
-        $this->raw['default']['web']['unsecure']['base_link_url'] = '{{unsecure_base_url}}';
-        $this->raw['default']['web']['secure']['base_url'] = '{{unsecure_base_url}}';
-        $this->raw['default']['web']['secure']['base_link_url'] = '{{secure_base_url}}';
-        $this->config['web/secure/base_url|store|1'] = 'https://attacker-chosen-host.example/';
+        $this->addStore(1, 1);
+        $this->config['web/secure/base_url|store|1'] = '{{secure_base_url}}';
 
         $this->assertSame([], $this->subject()->forFrontend());
     }
 
-    public function testFrontendFallbackKeepsStoredValuesNextToPlaceholders(): void
+    public function testBackendUsesAdminStoreUnsecureBaseUrlWhenSecureIsNotUsedInAdmin(): void
     {
-        $this->addStore(1, 'default', 1);
-        $this->raw['default']['web']['unsecure']['base_url'] = 'http://shop.example.com/';
-        $this->raw['default']['web']['unsecure']['base_link_url'] = '{{unsecure_base_url}}';
-        $this->raw['default']['web']['secure']['base_url'] = '{{unsecure_base_url}}';
-
-        $this->assertSame(['shop.example.com'], $this->subject()->forFrontend());
-    }
-
-    public function testFrontendIsMemoizedPerWebsite(): void
-    {
-        $this->addStore(1, 'default', 1);
-        $this->raw['default']['web']['secure']['base_url'] = 'https://shop.example.com/';
-        $subject = $this->subject();
-
-        $subject->forFrontend();
-        $subject->forFrontend();
-        $subject->forFrontend();
-
-        $this->assertSame(1, $this->rawLoads);
-        $this->assertSame(1, $this->storeListLoads);
-    }
-
-    public function testBackendUsesUnsecureBaseUrlWhenSecureIsNotUsedInAdmin(): void
-    {
-        $this->raw['default']['web']['unsecure']['base_url'] = 'http://admin.example.com/';
-        $this->raw['default']['web']['secure']['base_url'] = 'https://secure.example.com/';
-        $this->raw['default']['web']['unsecure']['base_link_url'] = 'http://link.example.com/';
+        $this->config['web/unsecure/base_url|store|admin'] = 'http://admin.example.com/';
+        $this->config['web/secure/base_url|store|admin'] = 'https://secure.example.com/';
+        $this->config['web/unsecure/base_link_url|store|admin'] = 'http://link.example.com/';
+        $this->config['web/unsecure/base_url|default|'] = 'http://default-scope.example.com/';
 
         $this->assertSame(['admin.example.com'], $this->subject()->forBackend());
     }
 
-    public function testBackendUsesSecureBaseUrlWhenUsedInAdmin(): void
+    public function testBackendUsesAdminStoreSecureBaseUrlWhenUsedInAdmin(): void
     {
         $this->config['web/secure/use_in_adminhtml|default|'] = '1';
-        $this->raw['default']['web']['unsecure']['base_url'] = 'http://shop.example.com/';
-        $this->raw['default']['web']['secure']['base_url'] = 'https://admin.example.com/';
-        $this->raw['default']['web']['secure']['base_link_url'] = 'https://link.example.com/';
-
-        $this->assertSame(['admin.example.com'], $this->subject()->forBackend());
-    }
-
-    public function testBackendIgnoresStoreLevelBaseUrls(): void
-    {
-        $this->addStore(1, 'default', 1);
-        $this->raw['default']['web']['unsecure']['base_url'] = 'http://admin.example.com/';
-        $this->raw['stores']['default']['web']['unsecure']['base_url'] = 'http://storefront.example.com/';
+        $this->config['web/unsecure/base_url|store|admin'] = 'http://shop.example.com/';
+        $this->config['web/secure/base_url|store|admin'] = 'https://admin.example.com/';
 
         $this->assertSame(['admin.example.com'], $this->subject()->forBackend());
     }
@@ -157,39 +113,31 @@ class ExpectedHostnamesTest extends TestCase
     public function testBackendUsesCustomAdminUrlWhenEnabled(): void
     {
         $this->config['admin/url/use_custom|default|'] = '1';
-        $this->raw['default']['admin']['url']['custom'] = 'https://backoffice.example.com/';
-        $this->raw['default']['web']['unsecure']['base_url'] = 'http://shop.example.com/';
+        $this->config['admin/url/custom|default|'] = 'https://backoffice.example.com/';
+        $this->config['web/unsecure/base_url|store|admin'] = 'http://shop.example.com/';
 
         $this->assertSame(['backoffice.example.com'], $this->subject()->forBackend());
     }
 
-    public function testBackendDropsPlaceholderDerivedAdminUrl(): void
+    public function testBackendUnusableExplicitListIsEmptyWithoutFallback(): void
     {
-        $this->raw['default']['web']['unsecure']['base_url'] = '{{base_url}}';
+        $this->config[ExpectedHostnames::XML_PATH_BACKEND . '|default|'] = '{{base_url}}';
+        $this->config['web/unsecure/base_url|store|admin'] = 'http://admin.example.com/';
 
         $this->assertSame([], $this->subject()->forBackend());
-    }
-
-    public function testBackendExplicitListWithoutValidHostIsEmptyWithoutFallback(): void
-    {
-        $this->config[ExpectedHostnames::XML_PATH_BACKEND . '|default|'] = '***';
-        $this->raw['default']['web']['unsecure']['base_url'] = 'http://admin.example.com/';
-
-        $this->assertSame([], $this->subject()->forBackend());
-        $this->assertSame(0, $this->rawLoads);
         $this->assertCount(1, $this->logs);
+        $this->assertStringContainsString('admin', $this->logs[0]);
     }
 
     /**
      * @param int $id
-     * @param string $code
      * @param int $websiteId
      * @param bool $active
      * @return void
      */
-    private function addStore(int $id, string $code, int $websiteId, bool $active = true): void
+    private function addStore(int $id, int $websiteId, bool $active = true): void
     {
-        $this->stores[] = ['id' => $id, 'code' => $code, 'website' => $websiteId, 'active' => $active];
+        $this->stores[] = ['id' => $id, 'website' => $websiteId, 'active' => $active];
     }
 
     /**
@@ -211,40 +159,17 @@ class ExpectedHostnamesTest extends TestCase
         foreach ($this->stores as $data) {
             $store = $this->createStub(StoreInterface::class);
             $store->method('getId')->willReturn($data['id']);
-            $store->method('getCode')->willReturn($data['code']);
             $store->method('getWebsiteId')->willReturn($data['website']);
             $store->method('getIsActive')->willReturn($data['active'] ? 1 : 0);
             $storeObjects[] = $store;
         }
-        $websites = [];
-        foreach ([1 => 'base', 2 => 'outlet_site'] as $id => $code) {
-            $website = $this->createStub(WebsiteInterface::class);
-            $website->method('getId')->willReturn($id);
-            $website->method('getCode')->willReturn($code);
-            $websites[$id] = $website;
-        }
         $storeManager = $this->createStub(StoreManagerInterface::class);
-        $storeManager->method('getStores')->willReturnCallback(function () use ($storeObjects) {
-            $this->storeListLoads++;
-            return $storeObjects;
-        });
+        $storeManager->method('getStores')->willReturn($storeObjects);
         if ($storeObjects !== []) {
             $storeManager->method('getStore')->willReturn($storeObjects[0]);
         }
-        $storeManager->method('getWebsite')->willReturnCallback(static fn ($id) => $websites[(int)$id]);
 
-        $rawConfig = $this->createStub(ConfigSourceInterface::class);
-        $rawConfig->method('get')->willReturnCallback(function (string $path = '') {
-            $this->rawLoads++;
-            return $path === '' ? $this->raw : null;
-        });
-
-        return new ExpectedHostnames(
-            $scopeConfig,
-            $storeManager,
-            $rawConfig,
-            new OncePerRequestLogger($this->logger())
-        );
+        return new ExpectedHostnames($scopeConfig, $storeManager, new OncePerRequestLogger($this->logger()));
     }
 
     /**

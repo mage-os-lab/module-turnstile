@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace MageOS\Turnstile\Model;
 
-use Magento\Framework\App\Config\ConfigSourceInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
  * Hostnames a Turnstile token may have been issued for; taken from configuration, never from the request.
  *
- * Base URL fallbacks read the stored, unprocessed values: Magento resolves the {{base_url}} placeholder from the
- * request host, so any value that still contains a placeholder before processing is dropped.
+ * Magento resolves a {{base_url}} placeholder in stored base URLs from the request host before configuration
+ * reaches this class; such installations need an explicit list (see the placeholder base URL admin message).
  */
 class ExpectedHostnames
 {
@@ -33,82 +33,50 @@ class ExpectedHostnames
     private const XML_PATH_UNSECURE_BASE_URL = 'web/unsecure/base_url';
 
     /**
-     * @var array<string, string[]>
-     */
-    private array $resolved = [];
-
-    /**
-     * @var array|null
-     */
-    private ?array $rawConfigData = null;
-
-    /**
      * @param ScopeConfigInterface $scopeConfig
      * @param StoreManagerInterface $storeManager
-     * @param ConfigSourceInterface $rawConfig Unprocessed system configuration (systemConfigSourceAggregated)
      * @param OncePerRequestLogger $oncePerRequestLogger
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly StoreManagerInterface $storeManager,
-        private readonly ConfigSourceInterface $rawConfig,
         private readonly OncePerRequestLogger $oncePerRequestLogger
     ) {
     }
 
     /**
-     * Configured list for the current website, else the stored base URL hosts of its active store views.
+     * Configured list for the current website, else the base URL hosts of its active store views.
      *
      * @return string[]
      */
     public function forFrontend(): array
-    {
-        $websiteId = (int)$this->storeManager->getStore()->getWebsiteId();
-        return $this->resolved['frontend:' . $websiteId] ??= $this->resolveFrontend($websiteId);
-    }
-
-    /**
-     * Configured admin list, else the host of the admin base URL.
-     *
-     * @return string[]
-     */
-    public function forBackend(): array
-    {
-        return $this->resolved['backend'] ??= $this->resolveBackend();
-    }
-
-    /**
-     * Resolve the storefront list of one website.
-     *
-     * @param int $websiteId
-     * @return string[]
-     */
-    private function resolveFrontend(int $websiteId): array
     {
         $configured = (string)$this->scopeConfig->getValue(self::XML_PATH_FRONTEND, ScopeInterface::SCOPE_WEBSITE);
         if (trim($configured) !== '') {
             return $this->explicitList($configured, 'storefront');
         }
 
-        $websiteCode = (string)$this->storeManager->getWebsite($websiteId)->getCode();
+        $websiteId = (int)$this->storeManager->getStore()->getWebsiteId();
         $hosts = [];
         foreach ($this->storeManager->getStores() as $store) {
             if ((int)$store->getWebsiteId() !== $websiteId || !$store->getIsActive()) {
                 continue;
             }
             foreach (self::STOREFRONT_BASE_URL_PATHS as $path) {
-                $hosts[] = $this->hostOf($this->storedValue($path, (string)$store->getCode(), $websiteCode));
+                $hosts[] = $this->hostOf(
+                    (string)$this->scopeConfig->getValue($path, ScopeInterface::SCOPE_STORE, $store->getId())
+                );
             }
         }
         return $this->unique($hosts);
     }
 
     /**
-     * Resolve the admin list: custom admin URL when enabled, else the default base URL admin uses.
+     * Configured admin list, else the custom admin URL host, else the admin store base URL host.
      *
      * @return string[]
      */
-    private function resolveBackend(): array
+    public function forBackend(): array
     {
         $configured = (string)$this->scopeConfig->getValue(self::XML_PATH_BACKEND);
         if (trim($configured) !== '') {
@@ -116,17 +84,18 @@ class ExpectedHostnames
         }
 
         if ($this->scopeConfig->isSetFlag(self::XML_PATH_ADMIN_USE_CUSTOM_URL)) {
-            $path = self::XML_PATH_ADMIN_CUSTOM_URL;
-        } elseif ($this->scopeConfig->isSetFlag(self::XML_PATH_SECURE_IN_ADMIN)) {
-            $path = self::XML_PATH_SECURE_BASE_URL;
+            $url = (string)$this->scopeConfig->getValue(self::XML_PATH_ADMIN_CUSTOM_URL);
         } else {
-            $path = self::XML_PATH_UNSECURE_BASE_URL;
+            $path = $this->scopeConfig->isSetFlag(self::XML_PATH_SECURE_IN_ADMIN)
+                ? self::XML_PATH_SECURE_BASE_URL
+                : self::XML_PATH_UNSECURE_BASE_URL;
+            $url = (string)$this->scopeConfig->getValue($path, ScopeInterface::SCOPE_STORE, Store::ADMIN_CODE);
         }
-        return $this->unique([$this->hostOf($this->storedValue($path, null, null))]);
+        return $this->unique([$this->hostOf($url)]);
     }
 
     /**
-     * Hosts of an explicitly configured list; an unusable list stays empty instead of falling back.
+     * Hosts of an explicit list; a list with a placeholder or without a valid host is empty, never a fallback.
      *
      * @param string $value
      * @param string $area
@@ -134,48 +103,15 @@ class ExpectedHostnames
      */
     private function explicitList(string $value, string $area): array
     {
-        $hosts = $this->parseList($value);
+        $hosts = str_contains($value, '{{') ? [] : $this->parseList($value);
         if ($hosts === []) {
             $this->oncePerRequestLogger->critical(
                 'hostnames-invalid-' . $area,
-                'Turnstile: the ' . $area . ' expected hostnames setting contains no valid hostname; '
-                . 'validation fails with ' . ErrorCode::HOSTNAME_POLICY_EMPTY . '.'
+                'Turnstile: the ' . $area . ' expected hostnames setting contains a placeholder or no valid '
+                . 'hostname; validation fails with ' . ErrorCode::HOSTNAME_POLICY_EMPTY . '.'
             );
         }
         return $hosts;
-    }
-
-    /**
-     * Stored value with store, website, default fallback; null when unset or derived from a placeholder.
-     *
-     * @param string $path
-     * @param string|null $storeCode
-     * @param string|null $websiteCode
-     * @return string|null
-     */
-    private function storedValue(string $path, ?string $storeCode, ?string $websiteCode): ?string
-    {
-        $this->rawConfigData ??= (array)$this->rawConfig->get();
-        $keys = explode('/', $path);
-        $candidates = [];
-        if ($storeCode !== null) {
-            $candidates[] = array_merge(['stores', $storeCode], $keys);
-        }
-        if ($websiteCode !== null) {
-            $candidates[] = array_merge(['websites', $websiteCode], $keys);
-        }
-        $candidates[] = array_merge(['default'], $keys);
-
-        foreach ($candidates as $candidate) {
-            $value = $this->rawConfigData;
-            foreach ($candidate as $key) {
-                $value = is_array($value) && array_key_exists($key, $value) ? $value[$key] : null;
-            }
-            if ($value !== null) {
-                return is_string($value) && !str_contains($value, '{{') ? $value : null;
-            }
-        }
-        return null;
     }
 
     /**
@@ -196,12 +132,12 @@ class ExpectedHostnames
     /**
      * Host of an absolute URL, or an empty string when there is none.
      *
-     * @param string|null $url
+     * @param string $url
      * @return string
      */
-    private function hostOf(?string $url): string
+    private function hostOf(string $url): string
     {
-        $host = $url === null ? null : parse_url(trim($url), PHP_URL_HOST);
+        $host = parse_url(trim($url), PHP_URL_HOST);
         return is_string($host) ? $this->normalise($host) : '';
     }
 

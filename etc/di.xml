@@ -146,9 +146,4 @@
     <type name="Magento\ReCaptchaUi\Model\IsCaptchaEnabledInterface">
         <plugin name="mageos_turnstile_fail_closed" type="MageOS\Turnstile\Plugin\FailClosedWhenKeysMissing"/>
     </type>
-    <type name="MageOS\Turnstile\Model\ExpectedHostnames">
-        <arguments>
-            <argument name="rawConfig" xsi:type="object">systemConfigSourceAggregated</argument>
-        </arguments>
-    </type>
 </config>
