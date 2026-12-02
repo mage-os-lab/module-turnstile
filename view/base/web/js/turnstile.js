@@ -8,7 +8,7 @@ define(['jquery'], function ($) {
     var PROVIDER = 'mageos_turnstile',
         ONLOAD_CALLBACK = 'mageosTurnstileOnload',
         SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=' + ONLOAD_CALLBACK,
-        ready = $.Deferred(),
+        ready,
         requested = false,
         widgets = {};
 
@@ -34,25 +34,53 @@ define(['jquery'], function ($) {
          * @returns {Object} promise
          */
         load: function () {
-            var script;
+            var script, timer, poll, attempt;
 
-            if (!requested) {
-                requested = true;
+            if (isApiAvailable()) {
+                return $.Deferred().resolve(window.turnstile).promise();
+            }
+            if (requested) {
+                return ready.promise();
+            }
+            requested = true;
+            attempt = ready = $.Deferred();
+            script = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
 
-                if (isApiAvailable()) {
-                    ready.resolve(window.turnstile);
+            function finish(failed) {
+                if (attempt.state() !== 'pending') {
+                    return;
+                }
+                window.clearTimeout(timer);
+                window.clearInterval(poll);
+                script.removeEventListener('error', fail);
+                requested = false;
+                if (failed) {
+                    script.remove();
+                    attempt.reject();
                 } else {
-                    window[ONLOAD_CALLBACK] = function () {
-                        ready.resolve(window.turnstile);
-                    };
-                    script = document.createElement('script');
-                    script.src = SCRIPT_URL;
-                    script.async = true;
-                    document.head.appendChild(script);
+                    attempt.resolve(window.turnstile);
                 }
             }
-
-            return ready.promise();
+            function fail() {
+                finish(true);
+            }
+            window[ONLOAD_CALLBACK] = function () {
+                if (isApiAvailable()) {
+                    finish(false);
+                }
+            };
+            if (!script) {
+                script = document.createElement('script');
+                script.src = SCRIPT_URL;
+                script.async = true;
+            }
+            script.addEventListener('error', fail);
+            timer = window.setTimeout(fail, 15000);
+            poll = window.setInterval(window[ONLOAD_CALLBACK], 50);
+            if (!script.parentNode) {
+                document.head.appendChild(script);
+            }
+            return attempt.promise();
         },
 
         /**
@@ -89,6 +117,9 @@ define(['jquery'], function ($) {
          * @param {Object} widget - object with turnstileReset()
          */
         register: function (id, widget) {
+            if (widgets[id] && widgets[id] !== widget) {
+                widgets[id].turnstileDispose();
+            }
             widgets[id] = widget;
         },
 
@@ -102,9 +133,13 @@ define(['jquery'], function ($) {
         /**
          * Reset every rendered Turnstile widget.
          */
-        resetAll: function () {
+        resetAll: function (form) {
             $.each(widgets, function (id, widget) {
-                widget.turnstileReset();
+                if (!widget.turnstileElement || !document.documentElement.contains(widget.turnstileElement)) {
+                    widget.turnstileDispose();
+                } else if (!form || $(widget.turnstileElement).closest('form')[0] === form) {
+                    widget.turnstileReset();
+                }
             });
         }
     };

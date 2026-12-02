@@ -3,8 +3,17 @@
 /** @var \Magento\Framework\Escaper $escaper */
 $config = $block->getCaptchaUiConfig();
 $initConfig = ['MageOS_Turnstile/js/admin-turnstile' => ['settings' => $config]];
+try {
+    $initJson = json_encode($initConfig, JSON_THROW_ON_ERROR);
+} catch (\JsonException $exception) {
+    $initJson = '{}';
+}
+
 ?>
+<?php if ($initJson === '{}'): ?>
+    <div class="message message-error"><?= $escaper->escapeHtml(__('Verification is unavailable. Please try again later.')) ?></div>
+<?php endif; ?>
 <div class="admin__field field-recaptcha">
     <div class="admin-recaptcha-content mageos-turnstile-admin"
-         data-mage-init="<?= $escaper->escapeHtmlAttr(json_encode($initConfig, JSON_THROW_ON_ERROR)) ?>"></div>
+         data-mage-init="<?= $escaper->escapeHtmlAttr($initJson) ?>"></div>
 </div>
