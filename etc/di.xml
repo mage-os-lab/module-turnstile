@@ -140,4 +140,7 @@
             </argument>
         </arguments>
     </type>
+    <type name="Magento\ReCaptchaUi\Model\IsCaptchaEnabledInterface">
+        <plugin name="mageos_turnstile_fail_closed" type="MageOS\Turnstile\Plugin\FailClosedWhenKeysMissing"/>
+    </type>
 </config>
