@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Model\System\Message;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\State;
 use Magento\Framework\Notification\MessageInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -27,11 +28,13 @@ class DummyKeyInUse implements MessageInterface
      * @param ScopeConfigInterface $scopeConfig
      * @param StoreManagerInterface $storeManager
      * @param DummyKeys $dummyKeys
+     * @param State $appState
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly StoreManagerInterface $storeManager,
-        private readonly DummyKeys $dummyKeys
+        private readonly DummyKeys $dummyKeys,
+        private readonly State $appState
     ) {
     }
 
@@ -59,9 +62,15 @@ class DummyKeyInUse implements MessageInterface
      */
     public function getText()
     {
+        if (!$this->isDeveloperMode()) {
+            return __(
+                'Cloudflare Turnstile uses a Cloudflare test key in at least one scope outside developer mode. '
+                . 'Forms protected with a test secret reject every submission. Configure production keys.'
+            );
+        }
         return __(
-            'Cloudflare Turnstile uses a Cloudflare test key in at least one scope. Test keys skip hostname and '
-            . 'action checks and do not stop bots. Replace them with production keys before going live.'
+            'Cloudflare Turnstile uses a Cloudflare test key in at least one scope. Test keys skip hostname, '
+            . 'action and replay checks and do not stop bots. Replace them with production keys before going live.'
         );
     }
 
@@ -70,7 +79,17 @@ class DummyKeyInUse implements MessageInterface
      */
     public function getSeverity()
     {
-        return self::SEVERITY_MAJOR;
+        return $this->isDeveloperMode() ? self::SEVERITY_MAJOR : self::SEVERITY_CRITICAL;
+    }
+
+    /**
+     * Test secrets are honoured only in developer mode.
+     *
+     * @return bool
+     */
+    private function isDeveloperMode(): bool
+    {
+        return $this->appState->getMode() === State::MODE_DEVELOPER;
     }
 
     /**

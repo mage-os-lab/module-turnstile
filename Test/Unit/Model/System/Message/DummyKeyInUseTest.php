@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Test\Unit\Model\System\Message;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\State;
+use Magento\Framework\Notification\MessageInterface;
 use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use MageOS\Turnstile\Model\DummyKeys;
@@ -35,10 +37,32 @@ class DummyKeyInUseTest extends TestCase
         ])->isDisplayed());
     }
 
+    public function testCriticalOutsideDeveloperModeBecauseFormsRejectEverySubmission(): void
+    {
+        $message = $this->message(
+            ['recaptcha_frontend/type_mageos_turnstile/private_key|default|' => '1x0000000000000000000000000000000AA'],
+            State::MODE_PRODUCTION
+        );
+
+        $this->assertTrue($message->isDisplayed());
+        $this->assertSame(MessageInterface::SEVERITY_CRITICAL, $message->getSeverity());
+        $this->assertStringContainsString('reject', (string)$message->getText());
+    }
+
+    public function testMajorInDeveloperMode(): void
+    {
+        $message = $this->message(
+            ['recaptcha_frontend/type_mageos_turnstile/private_key|default|' => '1x0000000000000000000000000000000AA']
+        );
+
+        $this->assertSame(MessageInterface::SEVERITY_MAJOR, $message->getSeverity());
+    }
+
     /**
      * @param array<string, string> $config
+     * @param string $mode
      */
-    private function message(array $config): DummyKeyInUse
+    private function message(array $config, string $mode = State::MODE_DEVELOPER): DummyKeyInUse
     {
         $scopeConfig = $this->createStub(ScopeConfigInterface::class);
         $scopeConfig->method('getValue')->willReturnCallback(
@@ -53,6 +77,8 @@ class DummyKeyInUseTest extends TestCase
         }
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getWebsites')->willReturn($websites);
-        return new DummyKeyInUse($scopeConfig, $storeManager, new DummyKeys());
+        $appState = $this->createStub(State::class);
+        $appState->method('getMode')->willReturn($mode);
+        return new DummyKeyInUse($scopeConfig, $storeManager, new DummyKeys(), $appState);
     }
 }
