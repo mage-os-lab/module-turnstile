@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Model;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\State;
 use Magento\Framework\HTTP\ClientFactory;
 use Magento\Framework\Validation\ValidationResult;
@@ -33,6 +34,7 @@ class SiteVerifier
      * @param OncePerRequestLogger $oncePerRequestLogger
      * @param LoggerInterface $logger
      * @param State $appState
+     * @param DeploymentConfig $deploymentConfig
      */
     public function __construct(
         private readonly ClientFactory $clientFactory,
@@ -43,7 +45,8 @@ class SiteVerifier
         private readonly DummyKeys $dummyKeys,
         private readonly OncePerRequestLogger $oncePerRequestLogger,
         private readonly LoggerInterface $logger,
-        private readonly State $appState
+        private readonly State $appState,
+        private readonly DeploymentConfig $deploymentConfig
     ) {
     }
 
@@ -69,7 +72,7 @@ class SiteVerifier
             array_filter((array)$extensionAttributes?->getMageosExpectedHostnames(), 'is_string')
         );
         if ($isDummySecret) {
-            if ($this->appState->getMode() !== State::MODE_DEVELOPER) {
+            if (!$this->areTestKeysHonoured()) {
                 $this->oncePerRequestLogger->critical(
                     'dummy-secret-production',
                     'Turnstile: a Cloudflare test secret is configured outside developer mode; '
@@ -112,6 +115,17 @@ class SiteVerifier
     }
 
     /**
+     * Test secrets count only when both the application state and app/etc/env.php say developer mode.
+     *
+     * @return bool
+     */
+    public function areTestKeysHonoured(): bool
+    {
+        return $this->appState->getMode() === State::MODE_DEVELOPER
+            && $this->deploymentConfig->get(State::PARAM_MODE) === State::MODE_DEVELOPER;
+    }
+
+    /**
      * Error code for a configuration or token that cannot be verified at all, without calling Cloudflare.
      *
      * @param string $token
@@ -121,7 +135,20 @@ class SiteVerifier
      */
     private function checkPreconditions(string $token, string $secret, ValidationConfig $config): ?string
     {
-        if ($secret === '' || $secret !== trim($secret) || !$config->isSiteKeyConfigured()) {
+        $secretProblem = match (true) {
+            trim($secret) === '' => 'is missing',
+            $secret !== trim($secret) => 'has surrounding whitespace',
+            default => null,
+        };
+        if ($secretProblem !== null) {
+            $this->oncePerRequestLogger->warning(
+                'secret-unusable',
+                'Turnstile: the secret key ' . $secretProblem . '; validation fails with '
+                . ErrorCode::MISCONFIGURED . '.'
+            );
+            return ErrorCode::MISCONFIGURED;
+        }
+        if (!$config->isSiteKeyConfigured()) {
             return ErrorCode::MISCONFIGURED;
         }
         if (trim($token) === '') {
@@ -255,17 +282,17 @@ class SiteVerifier
     }
 
     /**
-     * Siteverify timeout in seconds: a positive integer, at most 30, else the default.
+     * Siteverify timeout in seconds: a number clamped to 1..30, or the default when not numeric.
      *
      * @return int
      */
     private function getTimeout(): int
     {
         $configured = trim((string)$this->scopeConfig->getValue(self::XML_PATH_TIMEOUT));
-        if (preg_match('/^[1-9][0-9]*$/D', $configured) !== 1) {
+        if (!is_numeric($configured)) {
             return self::DEFAULT_TIMEOUT;
         }
-        return min((int)$configured, self::MAX_TIMEOUT);
+        return (int)max(1, min(self::MAX_TIMEOUT, floor((float)$configured)));
     }
 
     /**

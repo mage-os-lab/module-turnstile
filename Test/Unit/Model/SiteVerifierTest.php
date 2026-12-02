@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Test\Unit\Model;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\State;
 use Magento\Framework\HTTP\ClientFactory;
 use Magento\Framework\HTTP\ClientInterface;
@@ -74,6 +75,11 @@ class SiteVerifierTest extends TestCase
     private string $mode = State::MODE_DEVELOPER;
 
     /**
+     * @var string|null
+     */
+    private ?string $deployedMode = State::MODE_DEVELOPER;
+
+    /**
      * @var mixed
      */
     private mixed $timeoutConfig = '10';
@@ -139,6 +145,38 @@ class SiteVerifierTest extends TestCase
             'dummy with trailing space' => [self::DUMMY_SECRET . ' '],
             'blank' => ['   '],
         ];
+    }
+
+    #[DataProvider('misconfigurations')]
+    public function testMisconfigurationCauseIsLoggedOnceWithoutTheKey(string $secret, string $cause): void
+    {
+        $this->verify('tok', $this->ok(), secret: $secret);
+        $this->verify('tok', $this->ok(), secret: $secret);
+
+        $this->assertCount(1, $this->logs);
+        $this->assertSame('warning', $this->logs[0][0]);
+        $this->assertStringContainsString($cause, $this->logs[0][1]);
+        if (trim($secret) !== '') {
+            $this->assertStringNotContainsString(trim($secret), $this->logs[0][1]);
+        }
+    }
+
+    public static function misconfigurations(): array
+    {
+        return [
+            'missing secret' => ['', 'secret key is missing'],
+            'padded secret' => [self::SECRET . ' ', 'secret key has surrounding whitespace'],
+        ];
+    }
+
+    public function testMissingSiteKeyIsNotBlamedOnTheSecret(): void
+    {
+        $this->verify('tok', $this->ok(), siteKeyConfigured: false);
+
+        $this->assertSame(
+            [],
+            array_filter($this->logs, static fn (array $log): bool => str_contains($log[1], 'secret key'))
+        );
     }
 
     #[DataProvider('unavailableResponses')]
@@ -258,6 +296,29 @@ class SiteVerifierTest extends TestCase
         $this->assertSame([], $this->consumed);
     }
 
+    #[DataProvider('splitModes')]
+    public function testDummySecretNeedsDeveloperModeInBothStateAndDeploymentConfig(
+        string $stateMode,
+        ?string $deployedMode
+    ): void {
+        $this->mode = $stateMode;
+        $this->deployedMode = $deployedMode;
+
+        $result = $this->verify(self::DUMMY_TOKEN, $this->ok(), secret: self::DUMMY_SECRET);
+
+        $this->assertErrors(['turnstile-test-key-in-production'], $result);
+        $this->assertSame([], $this->posts);
+    }
+
+    public static function splitModes(): array
+    {
+        return [
+            'state developer, env.php production' => [State::MODE_DEVELOPER, State::MODE_PRODUCTION],
+            'state developer, env.php unset' => [State::MODE_DEVELOPER, null],
+            'state production, env.php developer' => [State::MODE_PRODUCTION, State::MODE_DEVELOPER],
+        ];
+    }
+
     public static function nonDeveloperModes(): array
     {
         return [
@@ -305,15 +366,20 @@ class SiteVerifierTest extends TestCase
     {
         return [
             'configured' => ['5', 5],
+            'leading zeros' => ['007', 7],
+            'surrounding whitespace' => [' 12 ', 12],
             'default when unset' => [null, 10],
             'default when empty' => ['', 10],
             'default when not a number' => ['ten', 10],
-            'default when fractional' => ['2.5', 10],
-            'default when zero' => ['0', 10],
-            'default when negative' => ['-3', 10],
+            'default when digits with suffix' => ['5s', 10],
+            'fractional is truncated' => ['2.5', 2],
+            'zero clamped to 1' => ['0', 1],
+            'negative clamped to 1' => ['-3', 1],
+            'fraction below 1 clamped to 1' => ['0.5', 1],
             'lower bound' => ['1', 1],
             'upper bound' => ['30', 30],
             'clamped above 30' => ['300', 30],
+            'huge clamped to 30' => ['99999999999999999999', 30],
         ];
     }
 
@@ -391,6 +457,10 @@ class SiteVerifierTest extends TestCase
 
         $appState = $this->createStub(State::class);
         $appState->method('getMode')->willReturn($this->mode);
+        $deploymentConfig = $this->createStub(DeploymentConfig::class);
+        $deploymentConfig->method('get')->willReturnCallback(
+            fn ($key = null, $default = null) => $key === 'MAGE_MODE' ? ($this->deployedMode ?? $default) : $default
+        );
 
         $logger = $this->logger();
         $this->oncePerRequestLogger ??= new OncePerRequestLogger($logger);
@@ -404,7 +474,8 @@ class SiteVerifierTest extends TestCase
             new DummyKeys(),
             $this->oncePerRequestLogger,
             $logger,
-            $appState
+            $appState,
+            $deploymentConfig
         );
 
         $config = new ValidationConfig(
