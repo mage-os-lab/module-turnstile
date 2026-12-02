@@ -27,7 +27,7 @@ trait ExtensionAttributesFactory
             {
             }
         };
-        $stub = $this->createStub(ValidationConfigExtensionInterface::class);
+        $stub = $this->createStub(TurnstileValidationConfigExtensionInterface::class);
         $stub->method('getMageosCaptchaProvider')
             ->willReturnCallback(static fn () => $state->values['provider'] ?? null);
         $stub->method('getMageosExpectedAction')
