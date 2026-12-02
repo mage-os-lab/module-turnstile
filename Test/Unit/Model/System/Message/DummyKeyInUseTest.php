@@ -52,7 +52,9 @@ class DummyKeyInUseTest extends TestCase
 
     public function testIdentityChangesWithModeSoTheNewSeverityIsShown(): void
     {
-        $config = ['recaptcha_frontend/type_mageos_turnstile/private_key|default|' => '1x0000000000000000000000000000000AA'];
+        $config = [
+            'recaptcha_frontend/type_mageos_turnstile/private_key|default|' => '1x0000000000000000000000000000000AA',
+        ];
 
         $this->assertNotSame(
             $this->message($config)->getIdentity(),

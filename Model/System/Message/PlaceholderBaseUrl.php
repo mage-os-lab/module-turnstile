@@ -209,6 +209,8 @@ class PlaceholderBaseUrl implements MessageInterface
     }
 
     /**
+     * Whether an expected hostnames setting is unset.
+     *
      * @param string $value
      * @return bool
      */
@@ -218,6 +220,8 @@ class PlaceholderBaseUrl implements MessageInterface
     }
 
     /**
+     * Readable "scope[/code]:path" label; never includes the value.
+     *
      * @param string $scope
      * @param string|null $code
      * @param string $path
