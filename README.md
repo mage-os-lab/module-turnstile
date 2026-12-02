@@ -41,3 +41,5 @@ Contracts that are not PHP types and therefore carry no `@api` either:
 - Appearance `execute` renders with `execution: execute` (token requested on submit); the other appearances run on render.
 - Admin login and forgot password: a plugin on `Magento\ReCaptchaUi\Block\ReCaptcha` (adminhtml) swaps in `admin/turnstile.phtml`, which has no inline script and initialises `MageOS_Turnstile/js/admin-turnstile` through `data-mage-init`.
 - Language "auto" follows the store (or admin user) locale mapped to a Turnstile language code, falling back to Turnstile's own `auto`.
+
+CI installs the package into currently supported Mage-OS versions and checks DI compilation, PHPUnit, the Magento2 coding standard and Composer advisories. The public Mage-OS Composer repository supplies platform dependencies.

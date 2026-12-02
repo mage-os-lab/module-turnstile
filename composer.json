@@ -25,5 +25,11 @@
         "exclude-from-classmap": [
             "/Test/"
         ]
-    }
+    },
+    "repositories": [
+        {
+            "type": "composer",
+            "url": "https://repo.mage-os.org/"
+        }
+    ]
 }
