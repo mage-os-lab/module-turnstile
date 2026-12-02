@@ -146,4 +146,11 @@
     <type name="Magento\ReCaptchaUi\Model\IsCaptchaEnabledInterface">
         <plugin name="mageos_turnstile_fail_closed" type="MageOS\Turnstile\Plugin\FailClosedWhenKeysMissing"/>
     </type>
+    <type name="Magento\Framework\Notification\MessageList">
+        <arguments>
+            <argument name="messages" xsi:type="array">
+                <item name="mageos_turnstile_placeholder_base_url" xsi:type="string">MageOS\Turnstile\Model\System\Message\PlaceholderBaseUrl</item>
+            </argument>
+        </arguments>
+    </type>
 </config>
