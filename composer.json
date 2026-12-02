@@ -5,32 +5,17 @@
     "license": "OSL-3.0",
     "require": {
         "php": "~8.2.0||~8.3.0||~8.4.0||~8.5.0",
-        "magento/framework": "*"
+        "magento/framework": "*",
+        "magento/module-config": "*",
+        "magento/module-cron": "*",
+        "magento/module-store": "*",
+        "magento/module-re-captcha-admin-ui": "^1.1",
+        "magento/module-re-captcha-frontend-ui": "^1.1",
+        "magento/module-re-captcha-ui": "^1.1",
+        "magento/module-re-captcha-validation-api": "^1.1"
     },
     "autoload": {
-        "files": [
-            "registration.php"
-        ],
-        "psr-4": {
-            "MageOS\\Turnstile\\": ""
-        },
-        "exclude-from-classmap": [
-            "/Test/"
-        ]
-    },
-    "config": {
-        "allow-plugins": {
-            "magento/composer-dependency-version-audit-plugin": false,
-            "mage-os/composer-dependency-version-audit-plugin": false,
-            "magento/magento-composer-installer": false,
-            "dealerdirect/phpcodesniffer-composer-installer": true,
-            "phpstan/extension-installer": true
-        }
-    },
-    "repositories": [
-        {
-            "type": "composer",
-            "url": "https://mirror.mage-os.org/"
-        }
-    ]
+        "files": ["registration.php"],
+        "psr-4": {"MageOS\\Turnstile\\": ""}
+    }
 }
