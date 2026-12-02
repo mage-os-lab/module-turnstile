@@ -1,7 +1,4 @@
-/**
- * Turnstile variant of Magento_ReCaptchaCheckoutSalesRule/js/checkout-sales-rule#initParentForm,
- * which calls grecaptcha directly. Google instances keep the original method.
- */
+/** Coupon acquisition is performed by the set-coupon-code action adapter. */
 define([
     'jquery',
     'Magento_ReCaptchaWebapiUi/js/webapiReCaptcha',
@@ -9,64 +6,44 @@ define([
     'Magento_SalesRule/js/action/set-coupon-code',
     'Magento_SalesRule/js/action/cancel-coupon',
     'Magento_Checkout/js/model/quote'
-], function ($, WebapiReCaptcha, recaptchaRegistry, setCouponCodeAction, cancelCouponAction, quote) {
+], function ($, WebapiReCaptcha, registry, setCouponCodeAction, cancelCouponAction, quote) {
     'use strict';
 
     return function (Component) {
         return Component.extend({
-            /**
-             * @inheritdoc
-             */
             initParentForm: function (parentForm, widgetId) {
                 var self = this,
-                    captchaId = this.getReCaptchaId(),
+                    id = this.getReCaptchaId(),
                     totals = quote.getTotals()(),
-                    xRecaptchaValue;
+                    trigger;
 
                 if (!this.isTurnstile()) {
                     return this._super(parentForm, widgetId);
                 }
-
                 WebapiReCaptcha.prototype.initParentForm.call(this, parentForm, widgetId);
-
-                if (totals && totals['coupon_code'] != null) {
-                    self.validateReCaptcha(true);
-                    $('#' + captchaId).hide();
-                }
-
-                if (recaptchaRegistry.triggers.hasOwnProperty(captchaId)) {
-                    recaptchaRegistry.addListener(captchaId, function (token) {
-                        xRecaptchaValue = token;
-                    });
-                }
-
+                trigger = registry.triggers[id];
                 setCouponCodeAction.registerDataModifier(function (headers) {
-                    headers['X-ReCaptcha'] = xRecaptchaValue;
+                    if (registry.triggers[id] === trigger) {
+                        headers['X-ReCaptcha'] = trigger.couponToken || '';
+                        trigger.couponToken = '';
+                    }
                 });
-
+                function reset(applied) {
+                    if (registry.triggers[id] !== trigger) {
+                        return;
+                    }
+                    trigger.couponToken = '';
+                    self.turnstileReset();
+                    self.validateReCaptcha(applied || self.getIsInvisibleRecaptcha());
+                    $('#' + id).toggle(!applied);
+                }
+                setCouponCodeAction.registerFailCallback(function () { reset(false); });
+                setCouponCodeAction.registerSuccessCallback(function () { reset(true); });
+                cancelCouponAction.registerSuccessCallback(function () { reset(false); });
+                reset(!!(totals && totals['coupon_code'] != null));
                 if (self.getIsInvisibleRecaptcha()) {
-                    self.turnstileExecute();
                     self.validateReCaptcha(true);
                 }
-
-                setCouponCodeAction.registerFailCallback(function () {
-                    xRecaptchaValue = '';
-                    self.turnstileExecute();
-                    self.validateReCaptcha(self.getIsInvisibleRecaptcha());
-                    $('#' + captchaId).show();
-                });
-
-                setCouponCodeAction.registerSuccessCallback(function () {
-                    self.validateReCaptcha(true);
-                    $('#' + captchaId).hide();
-                });
-
-                cancelCouponAction.registerSuccessCallback(function () {
-                    xRecaptchaValue = '';
-                    self.turnstileExecute();
-                    self.validateReCaptcha(self.getIsInvisibleRecaptcha());
-                    $('#' + captchaId).show();
-                });
             }
         });
     };
