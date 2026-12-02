@@ -26,10 +26,13 @@
             "/Test/"
         ]
     },
-    "repositories": [
-        {
-            "type": "composer",
-            "url": "https://repo.mage-os.org/"
+    "config": {
+        "allow-plugins": {
+            "magento/composer-dependency-version-audit-plugin": false,
+            "mage-os/composer-dependency-version-audit-plugin": false,
+            "magento/magento-composer-installer": false,
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "phpstan/extension-installer": true
         }
-    ]
+    }
 }
