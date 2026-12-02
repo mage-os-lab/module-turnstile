@@ -103,4 +103,41 @@
     <type name="Magento\ReCaptchaUi\Model\UiConfigResolverInterface">
         <plugin name="mageos_turnstile_ui_action" type="MageOS\Turnstile\Plugin\SetActionOnUiConfig"/>
     </type>
+    <type name="Magento\ReCaptchaValidationApi\Api\ValidatorInterface">
+        <plugin name="mageos_turnstile_dispatch" type="MageOS\Turnstile\Plugin\DispatchTurnstileValidation"
+                sortOrder="100"/>
+    </type>
+    <type name="Magento\ReCaptchaValidationApi\Model\ErrorMessagesProvider">
+        <arguments>
+            <argument name="errors" xsi:type="array">
+                <item name="turnstile-missing-input" xsi:type="string" translatable="true">Turnstile token not provided.</item>
+                <item name="turnstile-unavailable" xsi:type="string" translatable="true">Turnstile siteverify could not be reached or returned an invalid response.</item>
+                <item name="turnstile-unknown-error" xsi:type="string" translatable="true">Turnstile rejected the token without an error code.</item>
+                <item name="turnstile-hostname-mismatch" xsi:type="string" translatable="true">Turnstile token was issued for an unexpected hostname.</item>
+                <item name="turnstile-hostname-policy-empty" xsi:type="string" translatable="true">No expected Turnstile hostname could be resolved.</item>
+                <item name="turnstile-action-mismatch" xsi:type="string" translatable="true">Turnstile token was issued for another form.</item>
+                <item name="turnstile-token-replayed" xsi:type="string" translatable="true">Turnstile token has already been used.</item>
+                <item name="turnstile-replay-store-error" xsi:type="string" translatable="true">Turnstile token use could not be recorded.</item>
+                <item name="turnstile-config-mismatch" xsi:type="string" translatable="true">Turnstile validation configuration is inconsistent.</item>
+                <item name="turnstile-misconfigured" xsi:type="string" translatable="true">Turnstile is selected but its keys are not configured.</item>
+                <item name="turnstile-missing-input-secret" xsi:type="string" translatable="true">Turnstile secret key was not sent.</item>
+                <item name="turnstile-invalid-input-secret" xsi:type="string" translatable="true">Turnstile secret key is invalid.</item>
+                <item name="turnstile-missing-input-response" xsi:type="string" translatable="true">Turnstile token was not sent to siteverify.</item>
+                <item name="turnstile-invalid-input-response" xsi:type="string" translatable="true">Turnstile token is invalid or has expired.</item>
+                <item name="turnstile-bad-request" xsi:type="string" translatable="true">Turnstile siteverify rejected the request as malformed.</item>
+                <item name="turnstile-timeout-or-duplicate" xsi:type="string" translatable="true">Turnstile token has expired or has already been used.</item>
+                <item name="turnstile-internal-error" xsi:type="string" translatable="true">Turnstile siteverify reported an internal error.</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magento\ReCaptchaValidationApi\Model\ValidationErrorMessagesProvider">
+        <arguments>
+            <argument name="errors" xsi:type="array">
+                <item name="turnstile-missing-input" xsi:type="string" translatable="true">Please complete the verification.</item>
+                <item name="turnstile-timeout-or-duplicate" xsi:type="string" translatable="true">The verification has expired. Please try again.</item>
+                <item name="turnstile-token-replayed" xsi:type="string" translatable="true">The verification has already been used. Please try again.</item>
+                <item name="turnstile-invalid-input-response" xsi:type="string" translatable="true">The verification has expired. Please try again.</item>
+            </argument>
+        </arguments>
+    </type>
 </config>
