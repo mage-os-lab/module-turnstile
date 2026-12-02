@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Test\Unit\Model\Frontend;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Locale\ResolverInterface;
 use MageOS\Turnstile\Model\Frontend\UiConfigProvider;
+use MageOS\Turnstile\Model\LanguageMapper;
 use PHPUnit\Framework\TestCase;
 
 class UiConfigProviderTest extends TestCase
@@ -21,6 +23,9 @@ class UiConfigProviderTest extends TestCase
             ['recaptcha_frontend/type_mageos_turnstile/language', 'store', null, ''],
         ]);
 
+        $localeResolver = $this->createStub(ResolverInterface::class);
+        $localeResolver->method('getLocale')->willReturn('pl_PL');
+
         $this->assertSame(
             [
                 'rendering' => [
@@ -28,14 +33,14 @@ class UiConfigProviderTest extends TestCase
                     'theme' => 'dark',
                     'size' => 'flexible',
                     'appearance' => 'execute',
-                    'language' => 'auto',
+                    'language' => 'pl-pl',
                     'action' => '',
                     'response-field-name' => 'g-recaptcha-response',
                     'provider' => 'mageos_turnstile',
                 ],
                 'invisible' => true,
             ],
-            (new UiConfigProvider($scopeConfig))->get()
+            (new UiConfigProvider($scopeConfig, new LanguageMapper($localeResolver)))->get()
         );
     }
 }

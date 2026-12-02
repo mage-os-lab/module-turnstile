@@ -8,6 +8,7 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\ReCaptchaUi\Model\UiConfigProviderInterface;
 use Magento\Store\Model\ScopeInterface;
 use MageOS\Turnstile\Model\CaptchaType;
+use MageOS\Turnstile\Model\LanguageMapper;
 
 /**
  * Storefront widget rendering options; the action is filled in per form by the resolver plugin.
@@ -18,9 +19,11 @@ class UiConfigProvider implements UiConfigProviderInterface
 
     /**
      * @param ScopeConfigInterface $scopeConfig
+     * @param LanguageMapper $languageMapper
      */
     public function __construct(
-        private readonly ScopeConfigInterface $scopeConfig
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly LanguageMapper $languageMapper
     ) {
     }
 
@@ -39,7 +42,7 @@ class UiConfigProvider implements UiConfigProviderInterface
                 'theme' => $this->getStoreValue('theme', 'auto'),
                 'size' => $this->getStoreValue('size', 'normal'),
                 'appearance' => $appearance,
-                'language' => $this->getStoreValue('language', 'auto'),
+                'language' => $this->languageMapper->resolve($this->getStoreValue('language', LanguageMapper::AUTO)),
                 'action' => '',
                 'response-field-name' => 'g-recaptcha-response',
                 'provider' => CaptchaType::CODE,
