@@ -1,0 +1,14 @@
+{
+    "mageos_turnstile_consumed_token": {
+        "column": {
+            "token_hash": true,
+            "expires_at": true
+        },
+        "index": {
+            "MAGEOS_TURNSTILE_CONSUMED_TOKEN_EXPIRES_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    }
+}
