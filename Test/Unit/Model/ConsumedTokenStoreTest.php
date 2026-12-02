@@ -61,14 +61,14 @@ class ConsumedTokenStoreTest extends TestCase
         $this->assertTrue($store->consume('token-b'));
     }
 
-    public function testExpiredRecordOfSameHashIsReplacedAndAccepted(): void
+    public function testExpiredRecordStaysAReplayUntilPurged(): void
     {
         $hash = hash('sha256', 'token-a');
         $this->expiries[$hash] = self::NOW - 1;
         $store = $this->storeWithTable();
 
-        $this->assertTrue($store->consume('token-a'));
-        $this->assertSame(self::NOW + 300, $this->expiries[$hash]);
+        $this->assertFalse($store->consume('token-a'));
+        $this->assertSame(self::NOW - 1, $this->expiries[$hash]);
     }
 
     public function testUnexpiredRecordOfSameHashStaysAReplay(): void

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Model;
 
 use Magento\Framework\App\ResourceConnection;
-use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Adapter\DuplicateException;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 
@@ -32,9 +31,7 @@ class ConsumedTokenStore
     }
 
     /**
-     * Record the token as used; false when an unexpired record of it exists.
-     *
-     * A record left over from an expired token (until the hourly purge) is removed and the insert retried once.
+     * Record the token as used; false when it had already been recorded.
      *
      * @param string $token
      * @return bool
@@ -42,34 +39,13 @@ class ConsumedTokenStore
     public function consume(string $token): bool
     {
         $connection = $this->resourceConnection->getConnection();
-        $table = $this->resourceConnection->getTableName(self::TABLE);
-        $hash = hash('sha256', $token);
-        $now = $this->dateTime->gmtTimestamp();
-        if ($this->insert($connection, $table, $hash, $now)) {
-            return true;
-        }
-        $deleted = $connection->delete(
-            $table,
-            ['token_hash = ?' => $hash, 'expires_at < ?' => $connection->formatDate($now)]
-        );
-        return $deleted > 0 && $this->insert($connection, $table, $hash, $now);
-    }
-
-    /**
-     * Insert a record; false when the hash is already recorded.
-     *
-     * @param AdapterInterface $connection
-     * @param string $table
-     * @param string $hash
-     * @param int $now
-     * @return bool
-     */
-    private function insert(AdapterInterface $connection, string $table, string $hash, int $now): bool
-    {
         try {
             $connection->insert(
-                $table,
-                ['token_hash' => $hash, 'expires_at' => $connection->formatDate($now + self::TTL_SECONDS)]
+                $this->resourceConnection->getTableName(self::TABLE),
+                [
+                    'token_hash' => hash('sha256', $token),
+                    'expires_at' => $connection->formatDate($this->dateTime->gmtTimestamp() + self::TTL_SECONDS),
+                ]
             );
         } catch (DuplicateException) {
             return false;
