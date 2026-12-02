@@ -7,6 +7,7 @@
             <module name="Magento_ReCaptchaAdminUi"/>
             <module name="Magento_ReCaptchaFrontendUi"/>
             <module name="Magento_ReCaptchaUi"/>
+            <module name="Magento_ReCaptchaValidation"/>
             <module name="Magento_ReCaptchaValidationApi"/>
         </sequence>
     </module>
