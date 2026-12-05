@@ -22,7 +22,7 @@ jobs:
     outputs:
       matrix: ${{ steps.supported.outputs.matrix }}
     steps:
-      - uses: graycoreio/github-actions-magento2/supported-version@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+      - uses: graycoreio/github-actions-magento2/supported-version@25def119d7a0f0aa5164e4780a604fb42b259d04 # v9.3.0 (Lab baseline)
         id: supported
         with:
           project: mage-os
@@ -31,7 +31,7 @@ jobs:
   check-extension:
     name: Check extension
     needs: compute-matrix
-    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@25def119d7a0f0aa5164e4780a604fb42b259d04 # v9.3.0 (Lab baseline)
     with:
       matrix: ${{ needs.compute-matrix.outputs.matrix }}
       magento_repository: https://repo.mage-os.org/
@@ -56,7 +56,7 @@ jobs:
           tools: composer:v${{ matrix.composer }}
           coverage: none
       # Graycore v8.12.0 forwards coverage to extensions; leave coverage unset here.
-      - uses: graycoreio/github-actions-magento2/setup-magento@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+      - uses: graycoreio/github-actions-magento2/setup-magento@25def119d7a0f0aa5164e4780a604fb42b259d04 # v9.3.0 (Lab baseline)
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
