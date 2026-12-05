@@ -1,0 +1,156 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="Magento\Config\Model\Config\TypePool">
+        <arguments>
+            <argument name="sensitive" xsi:type="array">
+                <item name="recaptcha_backend/type_mageos_turnstile/private_key" xsi:type="string">1</item>
+                <item name="recaptcha_frontend/type_mageos_turnstile/private_key" xsi:type="string">1</item>
+            </argument>
+            <argument name="environment" xsi:type="array">
+                <item name="recaptcha_backend/type_mageos_turnstile/private_key" xsi:type="string">1</item>
+                <item name="recaptcha_frontend/type_mageos_turnstile/private_key" xsi:type="string">1</item>
+            </argument>
+        </arguments>
+    </type>
+    <virtualType name="Magento\ReCaptchaAdminUi\Model\OptionSource\Type">
+        <arguments>
+            <argument name="options" xsi:type="array">
+                <item name="mageos_turnstile" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Cloudflare Turnstile</item>
+                    <item name="value" xsi:type="string">mageos_turnstile</item>
+                </item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\Turnstile\Model\OptionSource\Theme"
+                 type="Magento\ReCaptchaAdminUi\Model\OptionSource">
+        <arguments>
+            <argument name="options" xsi:type="array">
+                <item name="auto" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Auto (follow visitor preference)</item>
+                    <item name="value" xsi:type="string">auto</item>
+                </item>
+                <item name="light" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Light</item>
+                    <item name="value" xsi:type="string">light</item>
+                </item>
+                <item name="dark" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Dark</item>
+                    <item name="value" xsi:type="string">dark</item>
+                </item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\Turnstile\Model\OptionSource\Size"
+                 type="Magento\ReCaptchaAdminUi\Model\OptionSource">
+        <arguments>
+            <argument name="options" xsi:type="array">
+                <item name="normal" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Normal</item>
+                    <item name="value" xsi:type="string">normal</item>
+                </item>
+                <item name="flexible" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Flexible (full container width)</item>
+                    <item name="value" xsi:type="string">flexible</item>
+                </item>
+                <item name="compact" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Compact</item>
+                    <item name="value" xsi:type="string">compact</item>
+                </item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageOS\Turnstile\Model\OptionSource\Appearance"
+                 type="Magento\ReCaptchaAdminUi\Model\OptionSource">
+        <arguments>
+            <argument name="options" xsi:type="array">
+                <item name="always" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Always visible</item>
+                    <item name="value" xsi:type="string">always</item>
+                </item>
+                <item name="execute" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">On submit (execute)</item>
+                    <item name="value" xsi:type="string">execute</item>
+                </item>
+                <item name="interaction-only" xsi:type="array">
+                    <item name="label" xsi:type="string" translate="true">Only when interaction is required</item>
+                    <item name="value" xsi:type="string">interaction-only</item>
+                </item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="Magento\ReCaptchaUi\Model\UiConfigResolver">
+        <arguments>
+            <argument name="uiConfigProviders" xsi:type="array">
+                <item name="admin_mageos_turnstile" xsi:type="object">MageOS\Turnstile\Model\Adminhtml\UiConfigProvider\Proxy</item>
+                <item name="frontend_mageos_turnstile" xsi:type="object">MageOS\Turnstile\Model\Frontend\UiConfigProvider\Proxy</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magento\ReCaptchaUi\Model\ValidationConfigResolver">
+        <arguments>
+            <argument name="validationConfigProviders" xsi:type="array">
+                <item name="admin_mageos_turnstile" xsi:type="object">MageOS\Turnstile\Model\Adminhtml\ValidationConfigProvider\Proxy</item>
+                <item name="frontend_mageos_turnstile" xsi:type="object">MageOS\Turnstile\Model\Frontend\ValidationConfigProvider\Proxy</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magento\ReCaptchaUi\Model\ValidationConfigResolverInterface">
+        <plugin name="mageos_turnstile_expected_action"
+                type="MageOS\Turnstile\Plugin\SetExpectedActionOnValidationConfig"/>
+    </type>
+    <type name="Magento\ReCaptchaUi\Model\UiConfigResolverInterface">
+        <plugin name="mageos_turnstile_ui_action" type="MageOS\Turnstile\Plugin\SetActionOnUiConfig"/>
+    </type>
+    <type name="Magento\ReCaptchaValidationApi\Api\ValidatorInterface">
+        <plugin name="mageos_turnstile_dispatch" type="MageOS\Turnstile\Plugin\DispatchTurnstileValidation"
+                sortOrder="100"/>
+    </type>
+    <type name="Magento\ReCaptchaValidationApi\Model\ErrorMessagesProvider">
+        <arguments>
+            <argument name="errors" xsi:type="array">
+                <item name="turnstile-missing-input" xsi:type="string" translatable="true">Turnstile token not provided.</item>
+                <item name="turnstile-unavailable" xsi:type="string" translatable="true">Turnstile siteverify could not be reached or returned an invalid response.</item>
+                <item name="turnstile-unknown-error" xsi:type="string" translatable="true">Turnstile rejected the token without an error code.</item>
+                <item name="turnstile-hostname-mismatch" xsi:type="string" translatable="true">Turnstile token was issued for an unexpected hostname.</item>
+                <item name="turnstile-hostname-policy-empty" xsi:type="string" translatable="true">No expected Turnstile hostname could be resolved.</item>
+                <item name="turnstile-action-mismatch" xsi:type="string" translatable="true">Turnstile token was issued for another form.</item>
+                <item name="turnstile-token-replayed" xsi:type="string" translatable="true">Turnstile token has already been used.</item>
+                <item name="turnstile-replay-store-error" xsi:type="string" translatable="true">Turnstile token use could not be recorded.</item>
+                <item name="turnstile-config-mismatch" xsi:type="string" translatable="true">Turnstile validation configuration is inconsistent.</item>
+                <item name="turnstile-misconfigured" xsi:type="string" translatable="true">Turnstile is selected but its keys are not configured.</item>
+                <item name="turnstile-missing-input-secret" xsi:type="string" translatable="true">Turnstile secret key was not sent.</item>
+                <item name="turnstile-invalid-input-secret" xsi:type="string" translatable="true">Turnstile secret key is invalid.</item>
+                <item name="turnstile-missing-input-response" xsi:type="string" translatable="true">Turnstile token was not sent to siteverify.</item>
+                <item name="turnstile-invalid-input-response" xsi:type="string" translatable="true">Turnstile token is invalid or has expired.</item>
+                <item name="turnstile-bad-request" xsi:type="string" translatable="true">Turnstile siteverify rejected the request as malformed.</item>
+                <item name="turnstile-timeout-or-duplicate" xsi:type="string" translatable="true">Turnstile token has expired or has already been used.</item>
+                <item name="turnstile-internal-error" xsi:type="string" translatable="true">Turnstile siteverify reported an internal error.</item>
+                <item name="turnstile-invalid-widget-id" xsi:type="string" translatable="true">Turnstile siteverify could not find the widget of the token.</item>
+                <item name="turnstile-invalid-parsed-secret" xsi:type="string" translatable="true">Turnstile secret key could not be parsed.</item>
+                <item name="turnstile-test-key-in-production" xsi:type="string" translatable="true">A Cloudflare Turnstile test secret is configured outside developer mode.</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magento\ReCaptchaValidationApi\Model\ValidationErrorMessagesProvider">
+        <arguments>
+            <argument name="errors" xsi:type="array">
+                <item name="turnstile-missing-input" xsi:type="string" translatable="true">Please complete the verification.</item>
+                <item name="turnstile-timeout-or-duplicate" xsi:type="string" translatable="true">The verification has expired. Please try again.</item>
+                <item name="turnstile-token-replayed" xsi:type="string" translatable="true">The verification has already been used. Please try again.</item>
+                <item name="turnstile-invalid-input-response" xsi:type="string" translatable="true">The verification has expired. Please try again.</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Magento\ReCaptchaUi\Model\IsCaptchaEnabledInterface">
+        <plugin name="mageos_turnstile_fail_closed" type="MageOS\Turnstile\Plugin\FailClosedWhenKeysMissing"/>
+    </type>
+    <type name="Magento\Framework\Notification\MessageList">
+        <arguments>
+            <argument name="messages" xsi:type="array">
+                <item name="mageos_turnstile_placeholder_base_url" xsi:type="string">MageOS\Turnstile\Model\System\Message\PlaceholderBaseUrl</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

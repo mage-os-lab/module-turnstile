@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <recaptcha_backend>
+            <type_mageos_turnstile>
+                <public_key/>
+                <private_key backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
+                <theme>auto</theme>
+                <size>normal</size>
+                <language>auto</language>
+                <expected_hostnames/>
+            </type_mageos_turnstile>
+        </recaptcha_backend>
+        <recaptcha_frontend>
+            <type_mageos_turnstile>
+                <public_key/>
+                <private_key backend_model="Magento\Config\Model\Config\Backend\Encrypted"/>
+                <theme>auto</theme>
+                <size>normal</size>
+                <appearance>always</appearance>
+                <language>auto</language>
+                <expected_hostnames/>
+                <timeout>10</timeout>
+            </type_mageos_turnstile>
+        </recaptcha_frontend>
+    </default>
+</config>
