@@ -34,6 +34,7 @@ jobs:
     uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@25def119d7a0f0aa5164e4780a604fb42b259d04 # v9.3.0 (Lab baseline)
     with:
       matrix: ${{ needs.compute-matrix.outputs.matrix }}
+      magento_repository: https://repo.mage-os.org/
       fail-fast: false
 
   composer-audit:
@@ -63,7 +64,7 @@ jobs:
           tools: composer:v${{ matrix.composer }}
           mode: extension
           magento_version: ${{ matrix.magento }}
-          magento_repository: ${{ matrix.repository }}
+          magento_repository: https://repo.mage-os.org/
       - name: Resolve dependencies without installing them
         working-directory: ${{ steps.setup-magento.outputs.path }}
         run: |
