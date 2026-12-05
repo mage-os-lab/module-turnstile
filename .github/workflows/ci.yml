@@ -16,25 +16,24 @@ concurrency:
 
 jobs:
   compute-matrix:
-    name: Supported Mage-OS versions
+    name: Supported versions
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.supported.outputs.matrix }}
     steps:
-      - uses: graycoreio/github-actions-magento2/supported-version@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+      - uses: graycoreio/github-actions-magento2/supported-version@25def119d7a0f0aa5164e4780a604fb42b259d04 # v9.3.0 (Lab baseline)
         id: supported
         with:
-          project: mage-os
+          project: ecosystem
           kind: currently-supported
 
   check-extension:
     name: Check extension
     needs: compute-matrix
-    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@25def119d7a0f0aa5164e4780a604fb42b259d04 # v9.3.0 (Lab baseline)
     with:
       matrix: ${{ needs.compute-matrix.outputs.matrix }}
-      magento_repository: https://repo.mage-os.org/
       fail-fast: false
 
   composer-audit:
@@ -56,7 +55,7 @@ jobs:
           tools: composer:v${{ matrix.composer }}
           coverage: none
       # Graycore v8.12.0 forwards coverage to extensions; leave coverage unset here.
-      - uses: graycoreio/github-actions-magento2/setup-magento@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+      - uses: graycoreio/github-actions-magento2/setup-magento@25def119d7a0f0aa5164e4780a604fb42b259d04 # v9.3.0 (Lab baseline)
         id: setup-magento
         with:
           php-version: ${{ matrix.php }}
@@ -64,7 +63,7 @@ jobs:
           tools: composer:v${{ matrix.composer }}
           mode: extension
           magento_version: ${{ matrix.magento }}
-          magento_repository: https://repo.mage-os.org/
+          magento_repository: ${{ matrix.repository }}
       - name: Resolve dependencies without installing them
         working-directory: ${{ steps.setup-magento.outputs.path }}
         run: |
