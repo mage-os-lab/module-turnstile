@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compute-matrix:
+    name: Supported Mage-OS versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.supported.outputs.matrix }}
+    steps:
+      - uses: graycoreio/github-actions-magento2/supported-version@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+        id: supported
+        with:
+          project: mage-os
+          kind: currently-supported
+
+  check-extension:
+    name: Check extension
+    needs: compute-matrix
+    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+    with:
+      matrix: ${{ needs.compute-matrix.outputs.matrix }}
+      magento_repository: https://repo.mage-os.org/
+      fail-fast: false
+
+  composer-audit:
+    name: Composer audit (${{ matrix.magento }}, PHP ${{ matrix.php }})
+    needs: compute-matrix
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, ftp, gd, hash, iconv, intl, mbstring, openssl, pdo_mysql, simplexml, soap, sockets, sodium, tokenizer, xmlwriter, xsl, zip
+          tools: composer:v${{ matrix.composer }}
+          coverage: none
+      # Graycore v8.12.0 forwards coverage to extensions; leave coverage unset here.
+      - uses: graycoreio/github-actions-magento2/setup-magento@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0 (Lab baseline)
+        id: setup-magento
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, ftp, gd, hash, iconv, intl, mbstring, openssl, pdo_mysql, simplexml, soap, sockets, sodium, tokenizer, xmlwriter, xsl, zip
+          tools: composer:v${{ matrix.composer }}
+          mode: extension
+          magento_version: ${{ matrix.magento }}
+          magento_repository: https://repo.mage-os.org/
+      - name: Resolve dependencies without installing them
+        working-directory: ${{ steps.setup-magento.outputs.path }}
+        run: |
+          composer config repositories.local path "$GITHUB_WORKSPACE"
+          composer require "mage-os/module-turnstile:@dev" --no-install --no-interaction
+          composer update --no-install --no-interaction --no-progress
+      - name: Audit resolved dependencies
+        working-directory: ${{ steps.setup-magento.outputs.path }}
+        run: composer audit --locked --no-dev --abandoned=report
