@@ -4,10 +4,17 @@ Cloudflare Turnstile as captcha type `mageos_turnstile` in the Magento / Mage-OS
 
 Status: proof of concept, not released.
 
+This module covers the Luma storefront, the admin and token validation in REST and GraphQL. Two setups need a companion module:
+
+- **Hyvä themes** need `mage-os/module-turnstile-hyva`. Without it no widget is rendered and every protected form, including customer login, rejects all submissions. Install it before you select Turnstile for a form.
+- **The GraphQL query `recaptchaFormConfig`** needs `mage-os/module-turnstile-graph-ql`. Without it the query fails with "Configuration for provided captcha type can not be retrieved."
+
 ## Operating notes
 
 - **Expected hostnames.** Set them explicitly (Storefront and Admin Panel, "Expected Hostnames") whenever the widget runs on a host that is not a base URL: headless or PWA frontends (use the host of the browser origin, not the Magento API host), or an admin served from a host other than its base URL. Without an explicit list the module uses the base URLs of the website's active store views (storefront) or the custom admin URL, else the `admin` store's secure or unsecure base URL per `web/secure/use_in_adminhtml` (admin). Values are read through Magento's configuration, so `CONFIG__…` environment variables and `app/etc/env.php` overrides apply. A non-blank setting without one valid hostname, or with a literal `{{`, gives an empty policy, and every validation fails with `turnstile-hostname-policy-empty`; it never falls back to base URLs.
 - **Placeholder base URLs.** Magento resolves `{{base_url}}` (and `{{unsecure_base_url}}` / `{{secure_base_url}}`) from the request host before the value reaches this module. A stored base URL that still contains a placeholder therefore lets the request choose an accepted hostname: set explicit expected hostnames on such installations, and never put a placeholder into the expected hostnames setting itself, because it is resolved the same way. The admin shows the system message "Cloudflare Turnstile: these stored settings contain a placeholder…" listing the affected `scope:path` entries while either situation exists. Cloudflare's hostname allow-list for the site key remains the primary control.
+- **REST scope `all`.** Calls through `/rest/all/V1/…` are rejected with `turnstile-hostname-policy-empty`, because that scope has no store views to take base URLs from. Set explicit expected hostnames in the default scope, or use `/rest/V1/…` or `/rest/<store_code>/V1/…`.
+- **Rejections in the log.** A missing hostname list, a hostname mismatch and an action mismatch are logged as warnings with the received and expected values. Tokens and keys are never logged.
 - **Test keys.** Cloudflare's test secrets are honoured only when both the application mode and `MAGE_MODE` in `app/etc/env.php` are `developer`; then they skip the hostname, action and replay checks. Otherwise a test secret fails with `turnstile-test-key-in-production` and the admin shows a critical system message.
 - **Key diagnostics.** A missing or whitespace-padded site key or secret fails as `turnstile-misconfigured` and logs one warning per request naming the cause; keys are never logged.
 - **Once-per-request logging.** Warnings such as "test secret configured" and "keys missing" are logged once per shared object instance, which under PHP-FPM means once per request. Long-running workers (queue consumers, application servers) keep the instance, so they log each condition once per process.

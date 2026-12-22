@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace MageOS\Turnstile\Test\Integration;
 
 use Magento\Framework\Data\OptionSourceInterface;
+use Magento\Framework\Notification\MessageList;
 use Magento\ReCaptchaUi\Model\IsCaptchaEnabledInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use MageOS\Turnstile\Model\CaptchaType;
 use MageOS\Turnstile\Model\ConsumedTokenStore;
+use MageOS\Turnstile\Model\System\Message\DummyKeyInUse;
+use MageOS\Turnstile\Model\System\Message\PlaceholderBaseUrl;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -47,5 +50,16 @@ class TurnstileTest extends TestCase
 
         $this->assertTrue($store->consume($token));
         $this->assertFalse($store->consume($token));
+    }
+
+    /**
+     * @magentoAppArea adminhtml
+     */
+    public function testAdminMessagesAreRegisteredInTheAdminArea(): void
+    {
+        $messages = array_map('get_class', Bootstrap::getObjectManager()->create(MessageList::class)->asArray());
+
+        $this->assertContains(DummyKeyInUse::class, $messages);
+        $this->assertContains(PlaceholderBaseUrl::class, $messages);
     }
 }

@@ -85,6 +85,10 @@ class SiteVerifier
                 'Turnstile: a Cloudflare test secret is configured; hostname, action and replay checks are skipped.'
             );
         } elseif ($expectedHostnames === []) {
+            $this->logger->warning(
+                'Turnstile: no expected hostname is available for this scope; the submission is rejected ['
+                . ErrorCode::HOSTNAME_POLICY_EMPTY . ']'
+            );
             return $this->fail(ErrorCode::HOSTNAME_POLICY_EMPTY);
         }
 
@@ -107,7 +111,7 @@ class SiteVerifier
         if ($bindingError !== null) {
             return $this->fail($bindingError);
         }
-        $replayError = $this->consume($token);
+        $replayError = $this->consume($token, $secret);
         if ($replayError !== null) {
             return $this->fail($replayError);
         }
@@ -172,9 +176,18 @@ class SiteVerifier
     {
         $hostname = strtolower((string)($response['hostname'] ?? ''));
         if (!in_array($hostname, $expectedHostnames, true)) {
+            $this->logger->warning(
+                'Turnstile: the token was issued for an unexpected hostname [' . ErrorCode::HOSTNAME_MISMATCH . ']',
+                ['hostname' => $hostname, 'expected' => $expectedHostnames]
+            );
             return ErrorCode::HOSTNAME_MISMATCH;
         }
-        if ($expectedAction === '' || ($response['action'] ?? null) !== $expectedAction) {
+        $action = $response['action'] ?? null;
+        if ($expectedAction === '' || $action !== $expectedAction) {
+            $this->logger->warning(
+                'Turnstile: the token was issued for another form [' . ErrorCode::ACTION_MISMATCH . ']',
+                ['action' => $action, 'expected' => $expectedAction]
+            );
             return ErrorCode::ACTION_MISMATCH;
         }
         return null;
@@ -184,18 +197,32 @@ class SiteVerifier
      * Error code when the token was used before or its use cannot be recorded.
      *
      * @param string $token
+     * @param string $secret
      * @return string|null
      */
-    private function consume(string $token): ?string
+    private function consume(string $token, string $secret): ?string
     {
         try {
             return $this->consumedTokenStore->consume($token) ? null : ErrorCode::TOKEN_REPLAYED;
         } catch (\Throwable $e) {
             $this->logger->critical(
-                'Turnstile: replay store failed [' . ErrorCode::REPLAY_STORE_ERROR . '] ' . get_class($e)
+                'Turnstile: replay store failed [' . ErrorCode::REPLAY_STORE_ERROR . '] ' . get_class($e),
+                ['error' => $this->redact($e->getMessage(), [$secret, $token])]
             );
             return ErrorCode::REPLAY_STORE_ERROR;
         }
+    }
+
+    /**
+     * Exception message without the secret and the token, which a transport or database error may quote.
+     *
+     * @param string $message
+     * @param string[] $sensitiveValues
+     * @return string
+     */
+    private function redact(string $message, array $sensitiveValues): string
+    {
+        return str_replace([...$sensitiveValues, ...array_map('urlencode', $sensitiveValues)], '***', $message);
     }
 
     /**
@@ -225,7 +252,8 @@ class SiteVerifier
             $body = (string)$client->getBody();
         } catch (\Throwable $e) {
             $this->logger->error(
-                'Turnstile: siteverify request failed [' . ErrorCode::UNAVAILABLE . '] ' . get_class($e)
+                'Turnstile: siteverify request failed [' . ErrorCode::UNAVAILABLE . '] ' . get_class($e),
+                ['error' => $this->redact($e->getMessage(), [$secret, $token])]
             );
             return null;
         }

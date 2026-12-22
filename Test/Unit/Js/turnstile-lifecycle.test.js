@@ -170,7 +170,7 @@ test('native callbacks from a removed widget cannot settle or invalidate its rep
     })({extend: x => x});
     let delivered = 0, invalidated = 0;
     const component = Object.assign({turnstileElement: element, settings: {},
-        reCaptchaCallback() { delivered++; }, validateReCaptcha() {},
+        reCaptchaCallback() { delivered++; }, validateReCaptcha() {}, turnstileClearError() {},
         turnstileInvalidate() { invalidated++; }}, {turnstileRender: methods.turnstileRender});
     component.turnstileRender();
     component.turnstileRender();
@@ -185,7 +185,7 @@ test('native callbacks from a removed widget cannot settle or invalidate its rep
 
 
 function checkout(invisible = true, nativeApi = true, storefront = false) {
-    const timers = new Map(), scripts = [], messages = [], callbacks = [];
+    const timers = new Map(), scripts = [], messages = [], inlineMessages = [], callbacks = [];
     let script, allowed = true, spinning = false, calls = 0, token = '', disabled = false, posts = 0;
     const events = {submit: []};
     const registry = {tokens: {}, triggers: {}, _listeners: {}, _isInvisibleType: {},
@@ -201,7 +201,16 @@ function checkout(invisible = true, nativeApi = true, storefront = false) {
         on(name, fn) { events.submit.push(fn); return this; }, append() {},
         submit() { posts++; }, data() { return undefined; },
         removeData() {}, remove() {}};
-    const $ = selector => typeof selector === 'string' && selector.startsWith('<input') ? {0: input} : chain;
+    const box = () => ({
+        text(value) { this.content = value; return this; },
+        append(child) { this.content = child.content; return this; },
+        insertBefore(target) { inlineMessages.push([target, this.content]); this.entry = inlineMessages.at(-1); return this; },
+        remove() { inlineMessages.splice(inlineMessages.indexOf(this.entry), 1); return this; }
+    });
+    const $ = selector => {
+        if (typeof selector === 'string' && selector.startsWith('<div')) { return box(); }
+        return typeof selector === 'string' && selector.startsWith('<input') ? {0: input} : chain;
+    };
     $._data = () => events;
     $.each = (items, callback) => Object.entries(items).forEach(([id, widget]) => callback(id, widget));
     $.Deferred = deferred;
@@ -234,6 +243,7 @@ function checkout(invisible = true, nativeApi = true, storefront = false) {
             if (invisible) { input.value = value; disabled = false; posts++; }
         },
         settings: {invisible, rendering: {provider: 'mageos_turnstile'}},
+        template: storefront ? 'MageOS_Turnstile/turnstile' : 'MageOS_Turnstile/turnstile-checkout',
         getReCaptchaId: () => 'captcha', getIsInvisibleRecaptcha: () => invisible
     });
     component.initCaptcha();
@@ -248,7 +258,7 @@ function checkout(invisible = true, nativeApi = true, storefront = false) {
     const turnstileMixin = amd('view/frontend/web/js/place-order-mixin.js', [$, registry,
         {stopLoader() { spinning = false; }}]);
     const placeOrder = turnstileMixin(coreMixin(action));
-    return {component, registry, scripts, messages, callbacks, network, input,
+    return {component, registry, scripts, messages, inlineMessages, callbacks, network, input,
         submit() {
             let prevented = false;
             events.submit[0]({preventDefault() { prevented = true; }, stopImmediatePropagation() {}});
@@ -381,17 +391,25 @@ test('Google and absent widgets retain the already mixed core action', () => {
 for (const invisible of [true, false]) {
     test(`contact ${invisible ? 'execute' : 'managed'} submit retries a failed script without posting unverified`, () => {
         const env = checkout(invisible, false, true);
+        const failed = [['#captcha-wrapper', 'Verification failed. Please try again.']];
         env.failScript();
+        assert.deepEqual(env.inlineMessages, [], 'no message before the shopper submits');
         assert.equal(env.disabled(), false);
         assert.equal(env.submit(), true);
         assert.equal(env.posts(), 0);
         assert.equal(env.scripts.length, 2);
         env.failScript();
+        assert.deepEqual(env.inlineMessages, failed);
+        assert.deepEqual(env.messages, []);
         assert.equal(env.disabled(), false);
         assert.equal(env.submit(), true);
         assert.equal(env.scripts.length, 3);
+        env.failScript();
+        assert.deepEqual(env.inlineMessages, failed, 'a second failure replaces the message');
+        assert.equal(env.submit(), true);
         env.loadScript();
         env.solve();
+        assert.deepEqual(env.inlineMessages, []);
         assert.equal(env.disabled(), false);
         if (invisible) {
             assert.equal(env.posts(), 1);
@@ -402,3 +420,15 @@ for (const invisible of [true, false]) {
         }
     });
 }
+
+test('an unrelated message resets only widgets whose token was submitted', () => {
+    const env = checkout(false, true, true);
+    env.solve();
+    env.resetMessages();
+    assert.equal(env.callbacks.length, 1);
+    assert.equal(env.submit(), false);
+    env.resetMessages();
+    assert.equal(env.callbacks.length, 2);
+    env.resetMessages();
+    assert.equal(env.callbacks.length, 2);
+});

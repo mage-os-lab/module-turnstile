@@ -27,9 +27,9 @@ class PlaceholderBaseUrlTest extends TestCase
     private ?array $deployment = null;
 
     /**
-     * @var array<string, string> "path|scope|code" => processed value
+     * @var array<string, mixed> "path|scope|code" => processed value
      */
-    private array $config = [];
+    private array $config = ['recaptcha_frontend/type_for|website|outlet' => ['contact' => 'mageos_turnstile']];
 
     /**
      * @var int
@@ -101,6 +101,23 @@ class PlaceholderBaseUrlTest extends TestCase
         $this->assertFalse($message->isDisplayed());
         $message->isDisplayed();
         $this->assertSame(2, $this->rawReads);
+    }
+
+    public function testStoredValuesAreNotReadWhenNoFormUsesTurnstile(): void
+    {
+        $this->database['default']['web']['unsecure']['base_url'] = '{{base_url}}';
+        $this->config = ['recaptcha_frontend/type_for|website|base' => ['contact' => 'recaptcha_v3']];
+
+        $this->assertFalse($this->message()->isDisplayed());
+        $this->assertSame(0, $this->rawReads);
+    }
+
+    public function testShownWhenOnlyAnAdminFormUsesTurnstile(): void
+    {
+        $this->database['default']['web']['unsecure']['base_url'] = '{{base_url}}';
+        $this->config = ['recaptcha_backend/type_for|default|' => ['user_login' => 'mageos_turnstile']];
+
+        $this->assertTrue($this->message()->isDisplayed());
     }
 
     public function testIdentityDependsOnTheOffendingPaths(): void

@@ -230,6 +230,11 @@ class SiteVerifierTest extends TestCase
 
         $this->assertErrors(['turnstile-hostname-mismatch'], $result);
         $this->assertSame([], $this->consumed);
+        $this->assertLogged(
+            'warning',
+            'turnstile-hostname-mismatch',
+            ['hostname' => 'evil.example.net', 'expected' => ['shop.example.com']]
+        );
     }
 
     public function testHostnameComparisonIsCaseInsensitive(): void
@@ -241,6 +246,7 @@ class SiteVerifierTest extends TestCase
     {
         $this->assertErrors(['turnstile-hostname-policy-empty'], $this->verify('tok', $this->ok(), hostnames: []));
         $this->assertSame([], $this->posts);
+        $this->assertLogged('warning', 'turnstile-hostname-policy-empty', []);
     }
 
     public function testActionMismatchFails(): void
@@ -249,6 +255,11 @@ class SiteVerifierTest extends TestCase
 
         $this->assertErrors(['turnstile-action-mismatch'], $result);
         $this->assertSame([], $this->consumed);
+        $this->assertLogged(
+            'warning',
+            'turnstile-action-mismatch',
+            ['action' => 'customer_login', 'expected' => 'contact']
+        );
     }
 
     public function testMissingExpectedActionFails(): void
@@ -334,7 +345,11 @@ class SiteVerifierTest extends TestCase
         $result = $this->verify('tok', $dummyResponse, secret: '1x0000000000000000000000000000000aa');
 
         $this->assertErrors(['turnstile-hostname-mismatch'], $result);
-        $this->assertSame([], $this->logs);
+        $this->assertLogged(
+            'warning',
+            'turnstile-hostname-mismatch',
+            ['hostname' => 'example.com', 'expected' => ['shop.example.com']]
+        );
     }
 
     public function testDummyKeysAreRecognisedByExactValueOnly(): void
@@ -383,22 +398,23 @@ class SiteVerifierTest extends TestCase
         ];
     }
 
-    public function testExceptionMessagesNeverReachTheLog(): void
+    public function testExceptionMessagesAreLoggedWithoutSecretAndToken(): void
     {
-        $sentinel = 'SENTINEL-' . self::SECRET . '-tok';
-        $this->clientException = new \Exception($sentinel);
-        $this->verify('tok', $this->ok());
+        $token = '0.token+/value';
+        $failure = 'Timed out: secret=' . self::SECRET . '&response=' . urlencode($token) . ' ' . $token;
+        $this->clientException = new \Exception($failure);
+        $this->verify($token, $this->ok());
 
         $this->clientException = null;
-        $this->storeException = new \RuntimeException($sentinel);
-        $this->verify('tok', $this->ok());
+        $this->storeException = new \RuntimeException($failure);
+        $this->verify($token, $this->ok());
 
         $this->assertCount(2, $this->logs);
-        foreach ($this->logs as [, $message]) {
-            $this->assertStringNotContainsString('SENTINEL', $message);
+        foreach ($this->logs as [, $message, $context]) {
             $this->assertStringNotContainsString(self::SECRET, $message);
             $this->assertMatchesRegularExpression('/\[turnstile-[a-z-]+\]/', $message);
             $this->assertStringContainsString('Exception', $message);
+            $this->assertSame(['error' => 'Timed out: secret=***&response=*** ***'], $context);
         }
     }
 
@@ -511,7 +527,7 @@ class SiteVerifierTest extends TestCase
              */
             public function log($level, \Stringable|string $message, array $context = []): void
             {
-                $this->logs[] = [(string)$level, (string)$message];
+                $this->logs[] = [(string)$level, (string)$message, $context];
             }
         };
     }
@@ -527,6 +543,20 @@ class SiteVerifierTest extends TestCase
             200,
             json_encode(['success' => true, 'hostname' => $hostname, 'action' => $action, 'error-codes' => []]),
         ];
+    }
+
+    /**
+     * @param string $level
+     * @param string $code
+     * @param array $context
+     * @return void
+     */
+    private function assertLogged(string $level, string $code, array $context): void
+    {
+        $this->assertCount(1, $this->logs);
+        $this->assertSame($level, $this->logs[0][0]);
+        $this->assertStringContainsString($code, $this->logs[0][1]);
+        $this->assertSame($context, $this->logs[0][2]);
     }
 
     /**

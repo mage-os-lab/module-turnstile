@@ -131,13 +131,16 @@ define(['jquery'], function ($) {
         },
 
         /**
-         * Reset every rendered Turnstile widget.
+         * Reset the rendered widgets whose token was submitted or is being waited for.
+         *
+         * @param {HTMLElement} [form] - limit the reset to widgets of this form
          */
         resetAll: function (form) {
             $.each(widgets, function (id, widget) {
                 if (!widget.turnstileElement || !document.documentElement.contains(widget.turnstileElement)) {
                     widget.turnstileDispose();
-                } else if (!form || $(widget.turnstileElement).closest('form')[0] === form) {
+                } else if ((widget.turnstileSubmitted || widget.turnstilePending || widget.turnstileDeadline) &&
+                    (!form || $(widget.turnstileElement).closest('form')[0] === form)) {
                     widget.turnstileReset();
                 }
             });

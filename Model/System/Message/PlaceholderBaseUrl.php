@@ -11,6 +11,7 @@ use Magento\Framework\Notification\MessageInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use MageOS\Turnstile\Model\CaptchaType;
 use MageOS\Turnstile\Model\ExpectedHostnames;
 
 /**
@@ -19,11 +20,14 @@ use MageOS\Turnstile\Model\ExpectedHostnames;
  * Magento resolves {{base_url}} and similar placeholders in stored configuration from the request host before
  * the value reaches ScopeConfigInterface. Shown when a stored base URL holds a placeholder and the affected area
  * has no explicit expected hostnames, or when an expected hostnames setting itself holds a placeholder.
- * The stored (unprocessed) values are read only when the admin message list asks whether to display this.
+ * The stored (unprocessed) values are read only when a form uses Turnstile and the admin message list asks
+ * whether to display this.
  */
 class PlaceholderBaseUrl implements MessageInterface
 {
     private const BASE_URL_PATHS = ['web/unsecure/base_url', 'web/secure/base_url'];
+    private const XML_PATH_TYPE_FOR_FRONTEND = 'recaptcha_frontend/type_for';
+    private const XML_PATH_TYPE_FOR_BACKEND = 'recaptcha_backend/type_for';
     private const EXPECTED_HOSTNAME_PATHS = [ExpectedHostnames::XML_PATH_FRONTEND, ExpectedHostnames::XML_PATH_BACKEND];
 
     /**
@@ -92,6 +96,9 @@ class PlaceholderBaseUrl implements MessageInterface
     {
         if ($this->offendingPaths !== null) {
             return $this->offendingPaths;
+        }
+        if (!$this->isTurnstileSelected()) {
+            return $this->offendingPaths = [];
         }
         $paths = [];
         foreach ([(array)$this->databaseConfig->get(), (array)$this->deploymentConfig->get('system')] as $source) {
@@ -206,6 +213,29 @@ class PlaceholderBaseUrl implements MessageInterface
             $codes[] = (string)$website->getCode();
         }
         return $codes;
+    }
+
+    /**
+     * Whether a storefront or admin form uses Turnstile in any website.
+     *
+     * @return bool
+     */
+    private function isTurnstileSelected(): bool
+    {
+        $selections = [$this->scopeConfig->getValue(self::XML_PATH_TYPE_FOR_BACKEND)];
+        foreach ($this->storeManager->getWebsites() as $website) {
+            $selections[] = $this->scopeConfig->getValue(
+                self::XML_PATH_TYPE_FOR_FRONTEND,
+                ScopeInterface::SCOPE_WEBSITE,
+                (string)$website->getCode()
+            );
+        }
+        foreach ($selections as $types) {
+            if (in_array(CaptchaType::CODE, (array)$types, true)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

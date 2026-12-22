@@ -11,10 +11,11 @@ define([
 ], function ($, ko, messageList, $t, turnstileApi) {
     'use strict';
 
-    var TEMPLATES = {
-        'Magento_ReCaptchaFrontendUi/reCaptcha': 'MageOS_Turnstile/turnstile',
-        'Magento_ReCaptchaCheckout/reCaptcha': 'MageOS_Turnstile/turnstile-checkout'
-    };
+    var CHECKOUT_TEMPLATE = 'MageOS_Turnstile/turnstile-checkout',
+        TEMPLATES = {
+            'Magento_ReCaptchaFrontendUi/reCaptcha': 'MageOS_Turnstile/turnstile',
+            'Magento_ReCaptchaCheckout/reCaptcha': CHECKOUT_TEMPLATE
+        };
 
     return function (Component) {
         return Component.extend({
@@ -147,6 +148,8 @@ define([
                                 $element.find('[name="g-recaptcha-response"]').prop('disabled', true);
                             }
                             self.turnstileToken = token;
+                            self.turnstileSubmitted = false;
+                            self.turnstileClearError();
                             self.reCaptchaCallback(token);
                             self.validateReCaptcha(true);
                         },
@@ -196,6 +199,8 @@ define([
                             self.turnstileExecute();
                             event.preventDefault();
                             event.stopImmediatePropagation();
+                        } else if (self.turnstileToken) {
+                            self.turnstileSubmitted = true;
                         }
                     });
 
@@ -284,6 +289,7 @@ define([
              */
             turnstileInvalidate: function () {
                 this.turnstileToken = '';
+                this.turnstileSubmitted = false;
                 if (this.turnstilePending || this.turnstileDeadline) {
                     this.turnstileFail();
                 }
@@ -311,6 +317,8 @@ define([
             },
 
             turnstileFail: function (message) {
+                var isAwaited = this.turnstilePending || this.turnstileDeadline;
+
                 this.turnstileGeneration = (this.turnstileGeneration || 0) + 1;
                 window.clearTimeout(this.turnstileDeadline);
                 this.turnstileDeadline = null;
@@ -324,12 +332,36 @@ define([
                 this.turnstilePending = false;
                 $('#' + this.getReCaptchaId() + '-wrapper').closest('form').find('button:not([type]), [type=submit]')
                     .prop('disabled', false);
-                messageList.addErrorMessage({message: typeof message === 'string' ? message :
-                    $t('Verification failed. Please try again.')});
+                message = typeof message === 'string' ? message : $t('Verification failed. Please try again.');
+                if (this.template === CHECKOUT_TEMPLATE) {
+                    messageList.addErrorMessage({message: message});
+                } else if (isAwaited) {
+                    this.turnstileShowError(message);
+                }
+            },
+
+            /**
+             * Show a message next to the widget: most pages with a form do not render messageList.
+             *
+             * @param {String} message
+             */
+            turnstileShowError: function (message) {
+                this.turnstileClearError();
+                this.$turnstileError = $('<div class="message message-error error" role="alert">')
+                    .append($('<div>').text(message))
+                    .insertBefore('#' + this.getReCaptchaId() + '-wrapper');
+            },
+
+            turnstileClearError: function () {
+                if (this.$turnstileError) {
+                    this.$turnstileError.remove();
+                    this.$turnstileError = null;
+                }
             },
 
             turnstileDispose: function () {
                 this.turnstileInvalidate();
+                this.turnstileClearError();
                 if (this.turnstileWidgetId !== undefined) {
                     try {
                         window.turnstile.remove(this.turnstileWidgetId);
