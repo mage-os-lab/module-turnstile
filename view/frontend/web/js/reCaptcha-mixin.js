@@ -347,7 +347,9 @@ define([
              */
             turnstileShowError: function (message) {
                 this.turnstileClearError();
-                this.$turnstileError = $('<div class="message message-error error" role="alert">')
+                this.$turnstileError = $(
+                    '<div class="message message-error error mageos-turnstile-error" role="alert">'
+                )
                     .append($('<div>').text(message))
                     .insertBefore('#' + this.getReCaptchaId() + '-wrapper');
             },
